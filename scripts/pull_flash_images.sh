@@ -82,17 +82,13 @@ def fetch_chunk(idx):
             have = 0
         cur_start = start + have
         rem = want - have
-        py_reader = (
-            f"import sys; f=open({rpath!r},'rb'); f.seek({cur_start}); "
-            f"rem={rem}\n"
-            "while rem>0:\n"
-            " d=f.read(min(1048576,rem))\n"
-            " if not d: break\n"
-            " sys.stdout.buffer.write(d); rem-=len(d)\n"
+        remote_cmd = (
+            f"dd if='{rpath}' bs=1048576 iflag=skip_bytes,count_bytes "
+            f"skip={cur_start} count={rem} status=none"
         )
         cmd = [
             "ssh", "-o", "ControlMaster=no", "-o", "Compression=no",
-            "-o", "ServerAliveInterval=15", remote, "python3", "-c", py_reader
+            "-o", "ServerAliveInterval=15", remote, remote_cmd
         ]
         p = subprocess.Popen(cmd, stdout=subprocess.PIPE)
         mode = "ab" if have > 0 else "wb"
