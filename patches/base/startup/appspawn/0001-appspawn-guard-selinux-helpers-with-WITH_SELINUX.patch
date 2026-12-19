@@ -1,0 +1,55 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: OnePlus Pad 3 Pro OHOS Port <port@pad3pro.local>
+Date: Sat, 19 Dec 2026 23:12:00 +0800
+Subject: [PATCH] appspawn: guard SELinux helpers in appspawn_adapter.cpp with
+ WITH_SELINUX
+
+When build_selinux=false, HapDomainInfo, HapContextLoadConfig, and
+SELINUX_HAP_ISOLATED_* are not declared. Guard CheckSpecialSpawnMode and
+LoadSeLinuxConfig with #ifdef WITH_SELINUX.
+---
+ modules/common/appspawn_adapter.cpp | 10 ++++++++++
+ 1 file changed, 10 insertions(+)
+
+diff --git a/modules/common/appspawn_adapter.cpp b/modules/common/appspawn_adapter.cpp
+index 1111111..2222222 100644
+--- a/modules/common/appspawn_adapter.cpp
++++ b/modules/common/appspawn_adapter.cpp
+@@ -44,8 +44,10 @@ using GetPermissionFunc = int32_t (*)(void *, const char *);
+ using namespace OHOS::Security::AccessToken;
+ 
+ static const uint64_t TOKEN_ID_LOWMASK = 0xffffffff;
++#ifdef WITH_SELINUX
+ void CheckSpecialSpawnMode(const AppSpawnMgr *content, const AppSpawningCtx *property,
+     HapDomainInfo *hapDomainInfo);
++#endif
+ 
+ int SetAppAccessToken(const AppSpawnMgr *content, const AppSpawningCtx *property)
+ {
+@@ -283,7 +285,11 @@ int32_t SetEnvInfo(const AppSpawnMgr *content, const AppSpawningCtx *property)
+ 
+ int LoadSeLinuxConfig(void)
+ {
++#ifdef WITH_SELINUX
+     return HapContextLoadConfig();
++#else
++    return 0;
++#endif
+ }
+ 
+ uint32_t GetHostId(const AppSpawningCtx *property)
+@@ -304,6 +310,7 @@ uint32_t GetHostId(const AppSpawningCtx *property)
+     return hostId;
+ }
+ 
++#ifdef WITH_SELINUX
+ void CheckSpecialSpawnMode(const AppSpawnMgr *content, const AppSpawningCtx *property,
+     HapDomainInfo *hapDomainInfo)
+ {
+@@ -323,3 +330,4 @@ void CheckSpecialSpawnMode(const AppSpawnMgr *content, const AppSpawningCtx *pro
+         hapDomainInfo->hapFlags |= SELINUX_HAP_ISOLATED_RENDER;
+     }
+ }
++#endif
+-- 
+2.43.0
