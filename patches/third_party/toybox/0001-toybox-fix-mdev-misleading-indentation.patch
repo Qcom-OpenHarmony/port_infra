@@ -6,14 +6,14 @@ Subject: [PATCH] toybox: fix misleading-indentation warning in mdev.c
 Add braces to the else branch in mdev.c to avoid -Werror,-Wmisleading-indentation
 when building toybox with clang.
 ---
- toys/pending/mdev.c | 4 ++--
- 1 file changed, 2 insertions(+), 2 deletions(-)
+ toys/pending/mdev.c | 5 +++--
+ 1 file changed, 3 insertions(+), 2 deletions(-)
 
 diff --git a/toys/pending/mdev.c b/toys/pending/mdev.c
 index 1111111..2222222 100644
 --- a/toys/pending/mdev.c
 +++ b/toys/pending/mdev.c
-@@ -231,8 +231,8 @@ static void make_device(char *path)
+@@ -231,8 +231,9 @@ static void make_device(char *path)
          else mkdir(toybuf, 0755);
        }
      }
