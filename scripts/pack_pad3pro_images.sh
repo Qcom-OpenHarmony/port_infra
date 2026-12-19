@@ -14,6 +14,8 @@ PORT_WORK="${PORT_WORK:-/home/ohctf/port_work}"
 OHOS_IMG_DIR="${OHOS_ROOT}/out/pad3pro/packages/phone/images"
 KERNEL_IMG="${PORT_WORK}/out_kernel_sm8850/arch/arm64/boot/Image"
 TURNIP_SO="${PORT_WORK}/out_turnip_ohos/libvulkan_freedreno.so"
+MESA_ZINK_DIR="${OHOS_ROOT}/out/pad3pro/thirdparty/mesa3d/lib"
+LLVM_STRIP="${OHOS_ROOT}/prebuilts/clang/ohos/linux-x86_64/llvm/bin/llvm-strip"
 VENDOR_FW_DIR="${PORT_WORK}/blobs/vendor_firmware"
 VENDOR_DLKM_IMG="${PORT_WORK}/blobs/vendor_dlkm_a.img"
 MKBOOTIMG="${PORT_WORK}/kernel_src_sm8850/kernel_platform/tools/mkbootimg/mkbootimg.py"
@@ -56,6 +58,19 @@ e2fsck -fy "$VENDOR_STAGED" >/dev/null 2>&1 || true
 resize2fs "$VENDOR_STAGED" >/dev/null
 
 DBG_CMDS="${OUT_DIR}/vendor_debugfs.cmd"
+# Prepare stripped Mesa Zink GLESv1/GLESv2 shims if built by OH7 third_party/mesa3d
+ZINK_GLES1_TMP=""
+ZINK_GLES2_TMP=""
+if [ -f "${MESA_ZINK_DIR}/libGLESv1_CM.so.1.1.0" ] && [ -f "${MESA_ZINK_DIR}/libGLESv2.so.2.0.0" ]; then
+    ZINK_GLES1_TMP="${OUT_DIR}/libGLESv1_impl.so"
+    ZINK_GLES2_TMP="${OUT_DIR}/libGLESv2_impl.so"
+    cp -f "${MESA_ZINK_DIR}/libGLESv1_CM.so.1.1.0" "$ZINK_GLES1_TMP"
+    cp -f "${MESA_ZINK_DIR}/libGLESv2.so.2.0.0" "$ZINK_GLES2_TMP"
+    if [ -x "$LLVM_STRIP" ]; then
+        "$LLVM_STRIP" --strip-unneeded "$ZINK_GLES1_TMP" "$ZINK_GLES2_TMP" || true
+    fi
+fi
+
 {
     echo "mkdir firmware_mnt"
     echo "mkdir dsp"
@@ -63,12 +78,37 @@ DBG_CMDS="${OUT_DIR}/vendor_debugfs.cmd"
     echo "mkdir soccp_firmware"
     echo "mkdir firmware"
     echo "mkdir lib64"
+    echo "mkdir lib64/chipsetsdk"
     if [ -f "$TURNIP_SO" ]; then
         echo "rm lib64/libvulkan_freedreno.so"
         echo "write ${TURNIP_SO} lib64/libvulkan_freedreno.so"
         echo "set_inode_field lib64/libvulkan_freedreno.so mode 0100644"
         echo "set_inode_field lib64/libvulkan_freedreno.so uid 0"
         echo "set_inode_field lib64/libvulkan_freedreno.so gid 0"
+    fi
+    if [ -n "$ZINK_GLES1_TMP" ] && [ -n "$ZINK_GLES2_TMP" ]; then
+        echo "rm lib64/libEGL_impl.so"
+        echo "symlink lib64/libEGL_impl.so /system/lib64/libEGL_mesa.so"
+        echo "rm lib64/libGLESv1_impl.so"
+        echo "write ${ZINK_GLES1_TMP} lib64/libGLESv1_impl.so"
+        echo "set_inode_field lib64/libGLESv1_impl.so mode 0100644"
+        echo "set_inode_field lib64/libGLESv1_impl.so uid 0"
+        echo "set_inode_field lib64/libGLESv1_impl.so gid 0"
+        echo "rm lib64/libGLESv2_impl.so"
+        echo "write ${ZINK_GLES2_TMP} lib64/libGLESv2_impl.so"
+        echo "set_inode_field lib64/libGLESv2_impl.so mode 0100644"
+        echo "set_inode_field lib64/libGLESv2_impl.so uid 0"
+        echo "set_inode_field lib64/libGLESv2_impl.so gid 0"
+        echo "rm lib64/libGLESv3_impl.so"
+        echo "symlink lib64/libGLESv3_impl.so libGLESv2_impl.so"
+        echo "rm lib64/chipsetsdk/libEGL_impl.so"
+        echo "symlink lib64/chipsetsdk/libEGL_impl.so /system/lib64/libEGL_mesa.so"
+        echo "rm lib64/chipsetsdk/libGLESv1_impl.so"
+        echo "symlink lib64/chipsetsdk/libGLESv1_impl.so ../libGLESv1_impl.so"
+        echo "rm lib64/chipsetsdk/libGLESv2_impl.so"
+        echo "symlink lib64/chipsetsdk/libGLESv2_impl.so ../libGLESv2_impl.so"
+        echo "rm lib64/chipsetsdk/libGLESv3_impl.so"
+        echo "symlink lib64/chipsetsdk/libGLESv3_impl.so ../libGLESv2_impl.so"
     fi
     if [ -d "$VENDOR_FW_DIR" ]; then
         # Recreate any subdirectories and write all firmware files
@@ -146,7 +186,8 @@ python3 "$MKSUPER" \
 
 img2simg "${OUT_DIR}/super.raw.img" "${OUT_DIR}/super.img"
 rm -f "${OUT_DIR}/super.raw.img" "${OUT_DIR}/vendor_staged.img" \
-      "${OUT_DIR}/system_raw.img" "${OUT_DIR}/sys_prod_raw.img" "${OUT_DIR}/chip_prod_raw.img"
+      "${OUT_DIR}/system_raw.img" "${OUT_DIR}/sys_prod_raw.img" "${OUT_DIR}/chip_prod_raw.img" \
+      "${OUT_DIR}/libGLESv1_impl.so" "${OUT_DIR}/libGLESv2_impl.so"
 
 echo "=== All flashable images ready in ${OUT_DIR} ==="
 ls -lh "${OUT_DIR}/boot.img" "${OUT_DIR}/init_boot.img" "${OUT_DIR}/super.img"
