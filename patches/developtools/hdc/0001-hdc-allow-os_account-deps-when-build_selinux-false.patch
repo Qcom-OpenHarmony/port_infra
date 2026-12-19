@@ -6,8 +6,8 @@ Subject: [PATCH] hdc: include os_account external_deps even when build_selinux
 
 daemon_base.cpp and hdc_huks.cpp include os_account_manager.h whenever
 support_jsapi is enabled in system image builds, regardless of build_selinux.
-Remove the redundant build_selinux guard on os_account external_deps so hdcd
-builds cleanly with build_selinux=false.
+Match hdcd_system_source directly so os_account external_deps are present
+even when build_selinux=false.
 ---
  BUILD.gn | 2 +-
  1 file changed, 1 insertion(+), 1 deletion(-)
@@ -16,12 +16,12 @@ diff --git a/BUILD.gn b/BUILD.gn
 index 1111111..2222222 100644
 --- a/BUILD.gn
 +++ b/BUILD.gn
-@@ -158,7 +158,7 @@ template("hdc_common") {
+@@ -158,7 +158,7 @@ template("hdcd_source_set") {
        "openssl:libssl_shared",
      ]
  
 -    if (build_selinux && image_name == "system" && product_name != "ohos-sdk" && support_jsapi) {
-+    if (image_name == "system" && product_name != "ohos-sdk" && support_jsapi) {
++    if (target_name == "hdcd_system_source" && product_name != "ohos-sdk" && support_jsapi) {
        external_deps += [
          "ipc:ipc_single",
          "os_account:os_account_innerkits",
