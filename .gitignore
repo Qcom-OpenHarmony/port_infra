@@ -1,0 +1,17 @@
+# Build outputs, logs, backups, binaries
+out/
+logs/
+*.log
+*.img
+*.bin
+*.ko
+*.dtb
+*.dtbo
+*.orig
+*.rej
+*.swp
+*~
+.DS_Store
+.env
+.env.local
+backups/
