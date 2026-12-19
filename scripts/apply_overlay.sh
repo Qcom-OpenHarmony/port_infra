@@ -90,9 +90,12 @@ if os.path.isfile(src):
     with open(src) as f:
         data = json.load(f)
     lst = data.setdefault("deps_added_external_part_module", [])
-    entry = "//base/startup/init/services/init/standard:init_early"
-    if entry not in lst:
-        lst.append(entry)
+    for entry in (
+        "//base/startup/init/services/init/standard:init",
+        "//base/startup/init/services/init/standard:init_early",
+    ):
+        if entry not in lst:
+            lst.append(entry)
     os.makedirs(os.path.dirname(dst), exist_ok=True)
     with open(dst, "w") as f:
         json.dump(data, f, indent=2)
