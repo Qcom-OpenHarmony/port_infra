@@ -1,13 +1,14 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: OnePlus Pad 3 Pro OHOS Port <port@pad3pro.local>
-Date: Sat, 19 Dec 2026 23:25:00 +0800
-Subject: [PATCH] toybox: fix misleading-indentation warning in mdev.c
+Date: Sat, 19 Dec 2026 23:28:00 +0800
+Subject: [PATCH] toybox: fix clang -Werror warnings when build_selinux=false
 
-Add braces to the else branch in mdev.c to avoid -Werror,-Wmisleading-indentation
-when building toybox with clang.
+1. Add braces to the else branch in mdev.c to avoid -Wmisleading-indentation.
+2. Mark oh_getpwuid in id.c as __attribute__((unused)) when SELinux is off.
 ---
  toys/pending/mdev.c | 5 +++--
- 1 file changed, 3 insertions(+), 2 deletions(-)
+ toys/posix/id.c     | 2 +-
+ 2 files changed, 4 insertions(+), 3 deletions(-)
 
 diff --git a/toys/pending/mdev.c b/toys/pending/mdev.c
 index 1111111..2222222 100644
@@ -25,5 +26,18 @@ index 1111111..2222222 100644
  
        if ((temp=getenv("ACTION")) && !strcmp(temp, "remove")) {
          unlink(toybuf);
+diff --git a/toys/posix/id.c b/toys/posix/id.c
+index 1111111..2222222 100644
+--- a/toys/posix/id.c
++++ b/toys/posix/id.c
+@@ -101,7 +101,7 @@ static void do_id_init(void)
+   oh_getpwuid_r_func = (oh_getpwuid_r_)dlsym(dlopen_handle, "oh_getpwuid_r");
+ }
+ 
+-static struct passwd *oh_getpwuid(uid_t uid)
++static __attribute__((unused)) struct passwd *oh_getpwuid(uid_t uid)
+ {
+   struct passwd *pw = getpwuid(uid);
+   if (pw) return pw;
 -- 
 2.43.0
