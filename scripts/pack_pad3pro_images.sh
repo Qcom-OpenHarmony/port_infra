@@ -4,13 +4,18 @@
 #   - init_boot.img (ANDROID! v4: OHOS ramdisk.img with super_lp_init)
 #   - super.img     (Android LP v10.2 sparse image for 16626221056-byte physical super)
 #
-# Run on remote dev server (/home/ohctf/port_work/port_infra/scripts/pack_pad3pro_images.sh).
+# Injects runtime-only blobs (Mesa Turnip Adreno 840 Vulkan ICD, stock vendor firmware,
+# and mountpoint directories) into a staging copy of vendor.img so OHOS out/ and Git
+# repos remain 100% clean.
 set -euo pipefail
 
 OHOS_ROOT="${OHOS_ROOT:-/home/ohctf/qcom_oplus_oh7}"
 PORT_WORK="${PORT_WORK:-/home/ohctf/port_work}"
 OHOS_IMG_DIR="${OHOS_ROOT}/out/pad3pro/packages/phone/images"
 KERNEL_IMG="${PORT_WORK}/out_kernel_sm8850/arch/arm64/boot/Image"
+TURNIP_SO="${PORT_WORK}/out_turnip_ohos/libvulkan_freedreno.so"
+VENDOR_FW_DIR="${PORT_WORK}/blobs/vendor_firmware"
+VENDOR_DLKM_IMG="${PORT_WORK}/blobs/vendor_dlkm_a.img"
 MKBOOTIMG="${PORT_WORK}/kernel_src_sm8850/kernel_platform/tools/mkbootimg/mkbootimg.py"
 MKSUPER="${PORT_WORK}/port_infra/scripts/mksuper.py"
 OUT_DIR="${PORT_WORK}/out_pad3pro_flash"
@@ -20,7 +25,7 @@ SUPER_DEVICE_SIZE=16626221056
 
 mkdir -p "$OUT_DIR"
 
-echo "=== [1/4] Verifying input artifacts ==="
+echo "=== [1/5] Verifying input artifacts ==="
 for f in "$KERNEL_IMG" "$MKBOOTIMG" "$MKSUPER" \
          "${OHOS_IMG_DIR}/ramdisk.img" \
          "${OHOS_IMG_DIR}/system.img" \
@@ -34,42 +39,114 @@ for f in "$KERNEL_IMG" "$MKBOOTIMG" "$MKSUPER" \
     ls -lh "$f"
 done
 
-echo "=== [2/4] Building boot.img (v4, OHOS 6.12 kernel + OHOS cmdline) ==="
+echo "=== [2/5] Preparing staged vendor.img (Turnip Adreno 840 ICD + vendor firmware + mountpoints) ==="
+VENDOR_STAGED="${OUT_DIR}/vendor_staged.img"
+# Convert if sparse, otherwise copy raw ext4
+if file "${OHOS_IMG_DIR}/vendor.img" | grep -qi "Android sparse"; then
+    simg2img "${OHOS_IMG_DIR}/vendor.img" "$VENDOR_STAGED"
+else
+    cp -f "${OHOS_IMG_DIR}/vendor.img" "$VENDOR_STAGED"
+fi
+
+# Expand staged vendor.img by +160 MiB for Turnip (~10 MiB) + stock vendor firmware (~48 MiB) + headroom
+CUR_BYTES=$(stat -c%s "$VENDOR_STAGED")
+NEW_BYTES=$(( ((CUR_BYTES + 160 * 1024 * 1024 + 4095) / 4096) * 4096 ))
+truncate -s "$NEW_BYTES" "$VENDOR_STAGED"
+e2fsck -fy "$VENDOR_STAGED" >/dev/null 2>&1 || true
+resize2fs "$VENDOR_STAGED" >/dev/null
+
+DBG_CMDS="${OUT_DIR}/vendor_debugfs.cmd"
+{
+    echo "mkdir firmware_mnt"
+    echo "mkdir dsp"
+    echo "mkdir bt_firmware"
+    echo "mkdir soccp_firmware"
+    echo "mkdir firmware"
+    echo "mkdir lib64"
+    if [ -f "$TURNIP_SO" ]; then
+        echo "rm lib64/libvulkan_freedreno.so"
+        echo "write ${TURNIP_SO} lib64/libvulkan_freedreno.so"
+        echo "set_inode_field lib64/libvulkan_freedreno.so mode 0100644"
+        echo "set_inode_field lib64/libvulkan_freedreno.so uid 0"
+        echo "set_inode_field lib64/libvulkan_freedreno.so gid 0"
+    fi
+    if [ -d "$VENDOR_FW_DIR" ]; then
+        # Recreate any subdirectories and write all firmware files
+        while IFS= read -r d; do
+            rel="${d#${VENDOR_FW_DIR}/}"
+            echo "mkdir firmware/${rel}"
+        done < <(find "$VENDOR_FW_DIR" -mindepth 1 -type d | sort)
+        while IFS= read -r f; do
+            rel="${f#${VENDOR_FW_DIR}/}"
+            echo "rm firmware/${rel}"
+            echo "write ${f} firmware/${rel}"
+            echo "set_inode_field firmware/${rel} mode 0100644"
+            echo "set_inode_field firmware/${rel} uid 0"
+            echo "set_inode_field firmware/${rel} gid 0"
+        done < <(find "$VENDOR_FW_DIR" -mindepth 1 -type f | sort)
+    fi
+} > "$DBG_CMDS"
+
+debugfs -w -f "$DBG_CMDS" "$VENDOR_STAGED" >/dev/null 2>&1 || true
+e2fsck -fy "$VENDOR_STAGED" >/dev/null 2>&1 || true
+rm -f "$DBG_CMDS"
+echo "Staged vendor.img verified:"
+debugfs -R "ls -l lib64/libvulkan_freedreno.so" "$VENDOR_STAGED" 2>/dev/null | tail -n 3
+debugfs -R "ls -l etc/vulkan/icd.d" "$VENDOR_STAGED" 2>/dev/null | tail -n 5
+
+echo "=== [3/5] Building boot.img (v4, OHOS 6.12 kernel + OHOS cmdline) ==="
 python3 "$MKBOOTIMG" \
     --header_version 4 \
     --kernel "$KERNEL_IMG" \
-    --cmdline "ohos.boot.hardware=pad3pro default_boot_device=soc/1d84000.ufshc hardware=pad3pro ohos.boot.sn=4C74D434" \
+    --cmdline "ohos.boot.hardware=pad3pro default_boot_device=soc/1d84000.ufshc hardware=pad3pro ohos.boot.sn=4C74D434 firmware_class.path=/vendor/firmware" \
     --output "${OUT_DIR}/boot.img"
 
-echo "=== [3/4] Building init_boot.img (v4, OHOS ramdisk) ==="
+echo "=== [4/5] Building init_boot.img (v4, OHOS ramdisk) ==="
 python3 "$MKBOOTIMG" \
     --header_version 4 \
     --ramdisk "${OHOS_IMG_DIR}/ramdisk.img" \
     --output "${OUT_DIR}/init_boot.img"
 
-VENDOR_DLKM_IMG="${PORT_WORK}/blobs/vendor_dlkm_a.img"
+# Unsparse system/sys_prod/chip_prod if needed before packing into raw super
+RAW_SYS="${OHOS_IMG_DIR}/system.img"
+RAW_SP="${OHOS_IMG_DIR}/sys_prod.img"
+RAW_CP="${OHOS_IMG_DIR}/chip_prod.img"
+for pair in "system:${RAW_SYS}" "sys_prod:${RAW_SP}" "chip_prod:${RAW_CP}"; do
+    name="${pair%%:*}"
+    src="${pair#*:}"
+    if file "$src" | grep -qi "Android sparse"; then
+        simg2img "$src" "${OUT_DIR}/${name}_raw.img"
+        case "$name" in
+            system) RAW_SYS="${OUT_DIR}/system_raw.img" ;;
+            sys_prod) RAW_SP="${OUT_DIR}/sys_prod_raw.img" ;;
+            chip_prod) RAW_CP="${OUT_DIR}/chip_prod_raw.img" ;;
+        esac
+    fi
+done
+
 EXTRA_PART_ARGS=()
 if [ -f "$VENDOR_DLKM_IMG" ]; then
     echo "Including stock vendor_dlkm_a.img in super.img"
     EXTRA_PART_ARGS+=(--partition "vendor_dlkm=${VENDOR_DLKM_IMG}")
 fi
 
-echo "=== [4/4] Building super.img (Android LP v10.2, sparse for fastboot) ==="
+echo "=== [5/5] Building super.img (Android LP v10.2, sparse for fastboot) ==="
 python3 "$MKSUPER" \
     --device-size "$SUPER_DEVICE_SIZE" \
     --metadata-size 65536 \
     --metadata-slots 2 \
     --group ohos_dynamic_partitions \
     --slot-suffix _a \
-    --partition "system=${OHOS_IMG_DIR}/system.img" \
-    --partition "vendor=${OHOS_IMG_DIR}/vendor.img" \
-    --partition "sys_prod=${OHOS_IMG_DIR}/sys_prod.img" \
-    --partition "chip_prod=${OHOS_IMG_DIR}/chip_prod.img" \
+    --partition "system=${RAW_SYS}" \
+    --partition "vendor=${VENDOR_STAGED}" \
+    --partition "sys_prod=${RAW_SP}" \
+    --partition "chip_prod=${RAW_CP}" \
     "${EXTRA_PART_ARGS[@]}" \
     --output "${OUT_DIR}/super.raw.img"
 
 img2simg "${OUT_DIR}/super.raw.img" "${OUT_DIR}/super.img"
-rm -f "${OUT_DIR}/super.raw.img"
+rm -f "${OUT_DIR}/super.raw.img" "${OUT_DIR}/vendor_staged.img" \
+      "${OUT_DIR}/system_raw.img" "${OUT_DIR}/sys_prod_raw.img" "${OUT_DIR}/chip_prod_raw.img"
 
 echo "=== All flashable images ready in ${OUT_DIR} ==="
 ls -lh "${OUT_DIR}/boot.img" "${OUT_DIR}/init_boot.img" "${OUT_DIR}/super.img"
