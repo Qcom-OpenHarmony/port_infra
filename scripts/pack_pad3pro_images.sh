@@ -47,6 +47,13 @@ python3 "$MKBOOTIMG" \
     --ramdisk "${OHOS_IMG_DIR}/ramdisk.img" \
     --output "${OUT_DIR}/init_boot.img"
 
+VENDOR_DLKM_IMG="${PORT_WORK}/blobs/vendor_dlkm_a.img"
+EXTRA_PART_ARGS=()
+if [ -f "$VENDOR_DLKM_IMG" ]; then
+    echo "Including stock vendor_dlkm_a.img in super.img"
+    EXTRA_PART_ARGS+=(--partition "vendor_dlkm=${VENDOR_DLKM_IMG}")
+fi
+
 echo "=== [4/4] Building super.img (Android LP v10.2, sparse for fastboot) ==="
 python3 "$MKSUPER" \
     --device-size "$SUPER_DEVICE_SIZE" \
@@ -58,6 +65,7 @@ python3 "$MKSUPER" \
     --partition "vendor=${OHOS_IMG_DIR}/vendor.img" \
     --partition "sys_prod=${OHOS_IMG_DIR}/sys_prod.img" \
     --partition "chip_prod=${OHOS_IMG_DIR}/chip_prod.img" \
+    "${EXTRA_PART_ARGS[@]}" \
     --output "${OUT_DIR}/super.raw.img"
 
 img2simg "${OUT_DIR}/super.raw.img" "${OUT_DIR}/super.img"
