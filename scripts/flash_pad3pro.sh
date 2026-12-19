@@ -19,10 +19,13 @@ fastboot devices
 fastboot getvar current-slot
 fastboot getvar unlocked
 
-echo "=== [1/5] Disabling AVB verity/verification on vbmeta_a ==="
-if [ -f "$STOCK_VBMETA" ]; then
-    fastboot --disable-verity --disable-verification flash vbmeta_a "$STOCK_VBMETA"
-fi
+echo "=== [1/5] Disabling AVB verity/verification on vbmeta partitions ==="
+for vb in vbmeta_a vbmeta_system_a vbmeta_vendor_a; do
+    vb_img="/home/vink/pad3pro_stock_backup/images/${vb}.img"
+    if [ -f "$vb_img" ]; then
+        fastboot --disable-verity --disable-verification flash "$vb" "$vb_img"
+    fi
+done
 
 echo "=== [2/5] Flashing OHOS Linux 6.12 SM8850 kernel -> boot_a ==="
 fastboot flash boot_a "${IMG_DIR}/boot.img"
