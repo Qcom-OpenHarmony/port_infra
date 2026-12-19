@@ -5,4 +5,4 @@
 
 | 序号 | 目标上游仓（相对 OHOS 根路径） | 补丁文件 | 用途说明 | 基于上游分支/Commit | 状态 |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| - | *（待按需添加）* | - | 例如：`base/startup/init` `super` 动态分区 LP 解析 + `dm-linear` 挂载 | `OpenHarmony-7.0-Release` | Planned |
+| 01 | `developtools/hdc` | `patches/developtools/hdc/0001-hdc-allow-os_account-deps-when-build_selinux-false.patch` | 修复 `build_selinux=false` 时 `hdcd` 缺少 `os_account` 依赖导致 `os_account_manager.h` 找不到 | `OpenHarmony-7.0-Release` (`0f94395254cd`) | Active |
