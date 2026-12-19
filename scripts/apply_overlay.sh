@@ -80,4 +80,22 @@ if [ -d "$PATCH_ROOT" ]; then
         done
     done < <(find "$PATCH_ROOT" -mindepth 1 -type d -print0)
 fi
+echo "=== [3/3] Generating product-scoped compile_standard_whitelist.json in out/products_ext ==="
+python3 - "$OHOS_ROOT" << "PY"
+import json, os, sys
+ohos_root = sys.argv[1]
+src = os.path.join(ohos_root, "build/compile_standard_whitelist.json")
+dst = os.path.join(ohos_root, "out/products_ext/pad3pro/compile_standard_whitelist.json")
+if os.path.isfile(src):
+    with open(src) as f:
+        data = json.load(f)
+    lst = data.setdefault("deps_added_external_part_module", [])
+    entry = "//base/startup/init/services/init/standard:init_early"
+    if entry not in lst:
+        lst.append(entry)
+    os.makedirs(os.path.dirname(dst), exist_ok=True)
+    with open(dst, "w") as f:
+        json.dump(data, f, indent=2)
+    print("[OK]   out/products_ext/pad3pro/compile_standard_whitelist.json ready")
+PY
 echo "=== Overlay applied cleanly ==="
