@@ -11,7 +11,7 @@ run_check() {
         echo "[WARN] $OHOS_ROOT is not initialized with repo yet."
         exit 0
     fi
-    dirty_out=$(repo status -j8 2>&1 || true)
+    dirty_out=$(repo status -j8 2>/dev/null | grep -v '^nothing to commit' | sed '/^$/d' || true)
     if [ -z "$dirty_out" ]; then
         echo "[CLEAN] $OHOS_ROOT has zero dirty upstream repositories."
     else
