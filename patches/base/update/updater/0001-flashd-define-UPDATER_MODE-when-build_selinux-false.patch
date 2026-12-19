@@ -7,14 +7,14 @@ Subject: [PATCH] flashd: always define UPDATER_MODE even when build_selinux is
 libflashd compiles developtools/hdc daemon_unity.cpp and shell.cpp without
 daemon_base.cpp, requiring UPDATER_MODE regardless of build_selinux.
 ---
- services/flashd/BUILD.gn | 4 ++--
- 1 file changed, 2 insertions(+), 2 deletions(-)
+ services/flashd/BUILD.gn | 3 ++-
+ 1 file changed, 2 insertions(+), 1 deletion(-)
 
 diff --git a/services/flashd/BUILD.gn b/services/flashd/BUILD.gn
 index 1111111..2222222 100644
 --- a/services/flashd/BUILD.gn
 +++ b/services/flashd/BUILD.gn
-@@ -137,11 +137,11 @@ ohos_static_library("libflashd") {
+@@ -137,11 +137,12 @@ ohos_static_library("libflashd") {
      "${updater_path}/utils/include",
    ]
  
