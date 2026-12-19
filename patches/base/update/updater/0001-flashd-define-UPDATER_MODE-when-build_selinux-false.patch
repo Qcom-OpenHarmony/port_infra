@@ -1,0 +1,32 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: OnePlus Pad 3 Pro OHOS Port <port@pad3pro.local>
+Date: Sun, 20 Dec 2026 00:00:00 +0800
+Subject: [PATCH] flashd: always define UPDATER_MODE even when build_selinux is
+ false
+
+libflashd compiles developtools/hdc daemon_unity.cpp and shell.cpp without
+daemon_base.cpp, requiring UPDATER_MODE regardless of build_selinux.
+---
+ services/flashd/BUILD.gn | 4 ++--
+ 1 file changed, 2 insertions(+), 2 deletions(-)
+
+diff --git a/services/flashd/BUILD.gn b/services/flashd/BUILD.gn
+index 1111111..2222222 100644
+--- a/services/flashd/BUILD.gn
++++ b/services/flashd/BUILD.gn
+@@ -137,11 +137,11 @@ ohos_static_library("libflashd") {
+     "${updater_path}/utils/include",
+   ]
+ 
++  defines += [ "UPDATER_MODE" ]
++
+   if (build_selinux) {
+     external_deps += [ "selinux:libselinux_static" ]
+     defines += [
+       "SURPPORT_SELINUX",
+-      "UPDATER_MODE",
+     ]
+   }
+ 
+-- 
+2.43.0
