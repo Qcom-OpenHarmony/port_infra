@@ -7,3 +7,4 @@
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | 01 | `developtools/hdc` | `patches/developtools/hdc/0001-hdc-allow-os_account-deps-when-build_selinux-false.patch` | 修复 `build_selinux=false` 时 `hdcd` 缺少 `os_account` 依赖导致 `os_account_manager.h` 找不到 | `OpenHarmony-7.0-Release` (`0f94395254cd`) | Active |
 | 02 | `base/startup/appspawn` | `patches/base/startup/appspawn/0001-appspawn-guard-selinux-helpers-with-WITH_SELINUX.patch` | 修复 `build_selinux=false` 时 `appspawn_adapter.cpp` 未用 `WITH_SELINUX` 保护 SELinux 符号 | `OpenHarmony-7.0-Release` (`6b125a2576fb`) | Active |
+| 03 | `third_party/toybox` | `patches/third_party/toybox/0001-toybox-fix-mdev-misleading-indentation.patch` | 修复 `mdev.c` 的 `-Werror,-Wmisleading-indentation` 缩进告警 | `OpenHarmony-7.0-Release` (`6e7d558fe7bf`) | Active |
