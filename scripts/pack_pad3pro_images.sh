@@ -95,6 +95,24 @@ fi
         echo "set_inode_field etc/param/product_pad3pro.para uid 0"
         echo "set_inode_field etc/param/product_pad3pro.para gid 0"
     fi
+    THERMAL_XML="${PORT_WORK}/vendor_oneplus/pad3pro/etc/thermal_config/thermal_hdi_config.xml"
+    if [ -f "$THERMAL_XML" ]; then
+        echo "mkdir etc/thermal_config"
+        echo "rm etc/thermal_config/thermal_hdi_config.xml"
+        echo "write ${THERMAL_XML} etc/thermal_config/thermal_hdi_config.xml"
+        echo "set_inode_field etc/thermal_config/thermal_hdi_config.xml mode 0100644"
+        echo "set_inode_field etc/thermal_config/thermal_hdi_config.xml uid 0"
+        echo "set_inode_field etc/thermal_config/thermal_hdi_config.xml gid 0"
+    fi
+    BOOTANIM_CFG="${PORT_WORK}/vendor_oneplus/pad3pro/etc/bootanimation/bootanimation_custom_config.json"
+    if [ -f "$BOOTANIM_CFG" ]; then
+        echo "mkdir etc/bootanimation"
+        echo "rm etc/bootanimation/bootanimation_custom_config.json"
+        echo "write ${BOOTANIM_CFG} etc/bootanimation/bootanimation_custom_config.json"
+        echo "set_inode_field etc/bootanimation/bootanimation_custom_config.json mode 0100644"
+        echo "set_inode_field etc/bootanimation/bootanimation_custom_config.json uid 0"
+        echo "set_inode_field etc/bootanimation/bootanimation_custom_config.json gid 0"
+    fi
     if [ -f "$TURNIP_SO" ]; then
         echo "rm lib64/libvulkan_freedreno.so"
         echo "write ${TURNIP_SO} lib64/libvulkan_freedreno.so"
