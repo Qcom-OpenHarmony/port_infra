@@ -77,6 +77,7 @@ fi
     echo "mkdir bt_firmware"
     echo "mkdir soccp_firmware"
     echo "mkdir firmware"
+    echo "mkdir dlkm"
     echo "mkdir lib64"
     echo "mkdir lib64/chipsetsdk"
     if [ -f "$TURNIP_SO" ]; then
