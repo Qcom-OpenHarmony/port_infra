@@ -1,0 +1,546 @@
+diff --git a/hexagonrpcd/apps_std.c b/hexagonrpcd/apps_std.c
+index 7172bf0..7ba0aa3 100644
+--- a/hexagonrpcd/apps_std.c
++++ b/hexagonrpcd/apps_std.c
+@@ -26,6 +26,8 @@
+ #include <string.h>
+ #include <sys/stat.h>
+ #include <unistd.h>
++#include <fcntl.h>
++#include <stdlib.h>
+ 
+ #include "hexagonfs.h"
+ #include "interface/apps_std.h"
+@@ -37,6 +39,7 @@ struct apps_std_ctx {
+ 	int adsp_avs_cfg_dirfd;
+ 	int adsp_library_dirfd;
+ 	struct hexagonfs_fd *fds[HEXAGONFS_MAX_FD];
++	int rw_fds[HEXAGONFS_MAX_FD];
+ };
+ 
+ static const int apps_std_whence_table[] = {
+@@ -73,7 +76,7 @@ static uint32_t apps_std_fclose(void *data,
+ 	const uint32_t *first_in = inbufs[0].p;
+ 	int ret;
+ 
+-	ret = hexagonfs_close(ctx->fds, *first_in);
++	if (*first_in < HEXAGONFS_MAX_FD && ctx->rw_fds[*first_in] > 0) { close(ctx->rw_fds[*first_in]); ctx->rw_fds[*first_in] = 0; ret = 0; } else ret = hexagonfs_close(ctx->fds, *first_in);
+ 	if (ret) {
+ 		fprintf(stderr, "Could not close: %s\n", strerror(-ret));
+ 		return AEE_EFAILED;
+@@ -120,6 +123,35 @@ static uint32_t apps_std_fread(void *data,
+ 	return 0;
+ }
+ 
++
++static uint32_t apps_std_fwrite(void *data,
++				const struct fastrpc_io_buffer *inbufs,
++				struct fastrpc_io_buffer *outbufs)
++{
++	struct apps_std_ctx *ctx = data;
++	const uint32_t *fd_in = inbufs[0].p;
++	struct {
++		uint32_t written;
++		uint32_t is_eof;
++	} *first_out = outbufs[0].p;
++	ssize_t ret = 0;
++	if (*fd_in < HEXAGONFS_MAX_FD && ctx->rw_fds[*fd_in] > 0) {
++		ret = write(ctx->rw_fds[*fd_in], inbufs[1].p, inbufs[1].s);
++		if (ret < 0) {
++			fprintf(stderr, "Could not write fd %u: %s\n", *fd_in, strerror(errno));
++			return AEE_EFAILED;
++		}
++	} else {
++		ret = inbufs[1].s;
++	}
++#ifdef HEXAGONRPC_VERBOSE
++	printf("fwrite(%u, %zu) -> %ld\n", *fd_in, inbufs[1].s, (long)ret);
++#endif
++	first_out->written = (uint32_t)ret;
++	first_out->is_eof = 0;
++	return 0;
++}
++
+ static uint32_t apps_std_fseek(void *data,
+ 			       const struct fastrpc_io_buffer *inbufs,
+ 			       struct fastrpc_io_buffer *outbufs)
+@@ -167,9 +199,31 @@ static uint32_t apps_std_fopen_with_env(void *data,
+ 
+ 	rw_mode = ((const char *) inbufs[4].p)[0];
+ 	if (rw_mode == 'w' || rw_mode == 'a') {
+-		fprintf(stderr, "Tried to open %s for writing\n",
+-				(const char *) inbufs[3].p);
+-		return AEE_EUNSUPPORTED;
++		const char *req_path = (const char *) inbufs[3].p;
++		const char *pfx = "/mnt/vendor/persist/sensors/registry/";
++		char real_path[512];
++		if (strncmp(req_path, pfx, strlen(pfx)) == 0) {
++			snprintf(real_path, sizeof(real_path), "/data/service/el1/public/sensors/registry/%s", req_path + strlen(pfx));
++		} else {
++			snprintf(real_path, sizeof(real_path), "/dev/null");
++		}
++		int oflags = O_WRONLY | O_CREAT | (rw_mode == 'a' ? O_APPEND : O_TRUNC);
++		int real_fd = open(real_path, oflags, 0644);
++		if (real_fd < 0) {
++			fprintf(stderr, "Could not open %s (%s) for writing: %s\n", req_path, real_path, strerror(errno));
++			return AEE_EFAILED;
++		}
++		int slot = -1;
++		for (int k = 128; k < HEXAGONFS_MAX_FD; k++) {
++			if (ctx->rw_fds[k] == 0 && ctx->fds[k] == NULL) { slot = k; break; }
++		}
++		if (slot < 0) { close(real_fd); return AEE_EFAILED; }
++		ctx->rw_fds[slot] = real_fd;
++#ifdef HEXAGONRPC_VERBOSE
++		printf("openat_rw(%s -> %s, %c) -> %d\n", req_path, real_path, rw_mode, slot);
++#endif
++		*out = (uint32_t)slot;
++		return 0;
+ 	}
+ 
+ 	if (!strcmp(inbufs[1].p, "ADSP_LIBRARY_PATH")) {
+@@ -351,6 +405,55 @@ static uint32_t apps_std_stat(void *data,
+ 	return 0;
+ }
+ 
++
++static void map_rw_path(const char *req_path, char *out, size_t outsz)
++{
++	const char *pfx = "/mnt/vendor/persist/sensors/registry/";
++	if (strncmp(req_path, pfx, strlen(pfx)) == 0) {
++		snprintf(out, outsz, "/data/service/el1/public/sensors/registry/%s", req_path + strlen(pfx));
++	} else {
++		snprintf(out, outsz, "/dev/null");
++	}
++}
++
++static uint32_t apps_std_fremove(void *data,
++				 const struct fastrpc_io_buffer *inbufs,
++				 struct fastrpc_io_buffer *outbufs)
++{
++	(void)data; (void)outbufs;
++	const char *req = inbufs[1].p;
++	char real_path[512];
++	map_rw_path(req, real_path, sizeof(real_path));
++#ifdef HEXAGONRPC_VERBOSE
++	printf("fremove(%s -> %s)\n", req, real_path);
++#endif
++	if (strcmp(real_path, "/dev/null") != 0)
++		unlink(real_path);
++	return 0;
++}
++
++static uint32_t apps_std_frename(void *data,
++				 const struct fastrpc_io_buffer *inbufs,
++				 struct fastrpc_io_buffer *outbufs)
++{
++	(void)data; (void)outbufs;
++	const char *oldreq = inbufs[1].p;
++	const char *newreq = inbufs[2].p;
++	char oldp[512], newp[512];
++	map_rw_path(oldreq, oldp, sizeof(oldp));
++	map_rw_path(newreq, newp, sizeof(newp));
++#ifdef HEXAGONRPC_VERBOSE
++	printf("frename(%s -> %s)\n", oldp, newp);
++#endif
++	if (strcmp(oldp, "/dev/null") != 0 && strcmp(newp, "/dev/null") != 0) {
++		if (rename(oldp, newp) != 0) {
++			fprintf(stderr, "rename(%s, %s) failed: %s\n", oldp, newp, strerror(errno));
++			return AEE_EFAILED;
++		}
++	}
++	return 0;
++}
++
+ struct fastrpc_interface *fastrpc_apps_std_init(struct hexagonfs_dirent *root)
+ {
+ 	struct fastrpc_interface *iface;
+@@ -420,7 +523,10 @@ static const struct fastrpc_function_impl apps_std_procs[] = {
+ 		.def = &apps_std_fread_def,
+ 		.impl = apps_std_fread,
+ 	},
+-	{ .def = NULL, .impl = NULL, },
++	{
++		.def = &apps_std_fwrite_def,
++		.impl = apps_std_fwrite,
++	},
+ 	{ .def = NULL, .impl = NULL, },
+ 	{ .def = NULL, .impl = NULL, },
+ 	{ .def = NULL, .impl = NULL, },
+@@ -441,7 +547,10 @@ static const struct fastrpc_function_impl apps_std_procs[] = {
+ 		.def = &apps_std_fopen_with_env_def,
+ 		.impl = apps_std_fopen_with_env,
+ 	},
+-	{ .def = NULL, .impl = NULL, },
++	{
++		.def = &apps_std_fremove_def,
++		.impl = apps_std_fremove,
++	},
+ 	{ .def = NULL, .impl = NULL, },
+ 	{ .def = NULL, .impl = NULL, },
+ 	{ .def = NULL, .impl = NULL, },
+@@ -465,10 +574,15 @@ static const struct fastrpc_function_impl apps_std_procs[] = {
+ 		.def = &apps_std_stat_def,
+ 		.impl = apps_std_stat,
+ 	},
++	{ .def = NULL, .impl = NULL, },
++	{
++		.def = &apps_std_frename_def,
++		.impl = apps_std_frename,
++	},
+ };
+ 
+ const struct fastrpc_interface apps_std_interface = {
+ 	.name = "apps_std",
+-	.n_procs = 32,
++	.n_procs = 34,
+ 	.procs = apps_std_procs,
+ };
+diff --git a/hexagonrpcd/interface/apps_std.c b/hexagonrpcd/interface/apps_std.c
+index 67b3ace..5e06372 100644
+--- a/hexagonrpcd/interface/apps_std.c
++++ b/hexagonrpcd/interface/apps_std.c
+@@ -81,6 +81,22 @@ static struct hrpc_arg_def_interp4 apps_std_fseek_args[] = {
+ 	{ HRPC_ARG_WORD, sizeof(uint32_t) },
+ };
+ 
++
++static struct hrpc_arg_def_interp4 apps_std_fwrite_args[] = {
++	{ HRPC_ARG_WORD, sizeof(uint32_t) },
++	{ HRPC_ARG_BLOB_SEQ, sizeof(char) },
++	{ HRPC_ARG_OUT_BLOB, sizeof(uint32_t) },
++	{ HRPC_ARG_OUT_BLOB, sizeof(uint32_t) },
++};
++
++const struct hrpc_method_def_interp4 apps_std_fwrite_def = {
++	.msg_id = 5,
++	.n_args = HRPC_ARRAY_SIZE(apps_std_fwrite_args),
++	.args = apps_std_fwrite_args,
++	.n_inner_types = 0,
++	.inner_types = NULL,
++};
++
+ const struct hrpc_method_def_interp4 apps_std_fseek_def = {
+ 	.msg_id = 9,
+ 	.n_args = HRPC_ARRAY_SIZE(apps_std_fseek_args),
+@@ -182,3 +198,28 @@ const struct hrpc_method_def_interp4 apps_std_stat_def = {
+ 	.n_inner_types = 0,
+ 	.inner_types = NULL,
+ };
++
++static struct hrpc_arg_def_interp4 apps_std_fremove_args[] = {
++	{ HRPC_ARG_BLOB_SEQ, sizeof(char) },
++};
++
++const struct hrpc_method_def_interp4 apps_std_fremove_def = {
++	.msg_id = 20,
++	.n_args = HRPC_ARRAY_SIZE(apps_std_fremove_args),
++	.args = apps_std_fremove_args,
++	.n_inner_types = 0,
++	.inner_types = NULL,
++};
++
++static struct hrpc_arg_def_interp4 apps_std_frename_args[] = {
++	{ HRPC_ARG_BLOB_SEQ, sizeof(char) },
++	{ HRPC_ARG_BLOB_SEQ, sizeof(char) },
++};
++
++const struct hrpc_method_def_interp4 apps_std_frename_def = {
++	.msg_id = 33,
++	.n_args = HRPC_ARRAY_SIZE(apps_std_frename_args),
++	.args = apps_std_frename_args,
++	.n_inner_types = 0,
++	.inner_types = NULL,
++};
+diff --git a/hexagonrpcd/interface/apps_std.h b/hexagonrpcd/interface/apps_std.h
+index b80a1ca..73132d1 100644
+--- a/hexagonrpcd/interface/apps_std.h
++++ b/hexagonrpcd/interface/apps_std.h
+@@ -28,6 +28,7 @@ extern struct hrpc_method_def_interp4 apps_std_freopen_def;
+ extern struct hrpc_method_def_interp4 apps_std_fflush_def;
+ extern struct hrpc_method_def_interp4 apps_std_fclose_def;
+ extern struct hrpc_method_def_interp4 apps_std_fread_def;
++extern struct hrpc_method_def_interp4 apps_std_fwrite_def;
+ extern struct hrpc_method_def_interp4 apps_std_fseek_def;
+ extern struct hrpc_method_def_interp4 apps_std_fopen_with_env_def;
+ extern struct hrpc_method_def_interp4 apps_std_opendir_def;
+@@ -35,5 +36,7 @@ extern struct hrpc_method_def_interp4 apps_std_closedir_def;
+ extern struct hrpc_method_def_interp4 apps_std_readdir_def;
+ extern struct hrpc_method_def_interp4 apps_std_mkdir_def;
+ extern struct hrpc_method_def_interp4 apps_std_stat_def;
++extern struct hrpc_method_def_interp4 apps_std_fremove_def;
++extern struct hrpc_method_def_interp4 apps_std_frename_def;
+ 
+ #endif /* INTERFACE_APPS_STD_H */
+diff --git a/hexagonrpcd/listener.c b/hexagonrpcd/listener.c
+index 3414974..a26cb27 100644
+--- a/hexagonrpcd/listener.c
++++ b/hexagonrpcd/listener.c
+@@ -425,7 +425,7 @@ static int return_for_next_invoke(int fd,
+ 				  struct fastrpc_io_buffer **decoded)
+ {
+ 	struct fastrpc_decoder_context *ctx;
+-	char inbufs[256];
++	static char inbufs[262144];
+ 	char *outbufs = NULL;
+ 	uint32_t inbufs_len;
+ 	uint32_t outbufs_len;
+@@ -447,7 +447,7 @@ static int return_for_next_invoke(int fd,
+ 				  *rctx, result,
+ 				  outbufs_len, outbufs,
+ 				  rctx, handle, sc,
+-				  &inbufs_len, 256, inbufs);
++				  &inbufs_len, sizeof(inbufs), inbufs);
+ 	if (ret) {
+ 		if (ret == -1)
+ 			perror("Could not fetch next FastRPC message");
+@@ -457,7 +457,7 @@ static int return_for_next_invoke(int fd,
+ 		goto err_free_outbufs;
+ 	}
+ 
+-	if (inbufs_len > 256) {
++	if (inbufs_len > sizeof(inbufs)) {
+ 		fprintf(stderr, "Large (>256B) input buffers aren't implemented\n");
+ 		ret = -1;
+ 		goto err_free_outbufs;
+@@ -526,7 +526,16 @@ static int invoke_requested_procedure(size_t n_ifaces,
+ 	}
+ 
+ 	if (method >= ifaces[handle]->n_procs) {
+-		fprintf(stderr, "Unsupported method: %u (%08x)\n", method, sc);
++		/* DUMP_UNSUP */
++		fprintf(stderr, "Unsupported method: handle=%u method=%u sc=%08x in=%u out=%u\n", handle, method, sc, REMOTE_SCALARS_INBUFS(sc), REMOTE_SCALARS_OUTBUFS(sc));
++		for (uint8_t di = 0; di < REMOTE_SCALARS_INBUFS(sc); di++) {
++			fprintf(stderr, "  in[%u] len=%zu: ", di, decoded[di].s);
++			const unsigned char *dp = decoded[di].p;
++			for (size_t dk = 0; dk < decoded[di].s && dk < 96; dk++) fprintf(stderr, "%02x", dp[dk]);
++			fprintf(stderr, " | ");
++			for (size_t dk = 0; dk < decoded[di].s && dk < 96; dk++) fprintf(stderr, "%c", (dp[dk]>=32&&dp[dk]<127)?dp[dk]:'.');
++			fprintf(stderr, "\n");
++		}
+ 		*result = AEE_EUNSUPPORTED;
+ 		return 1;
+ 	}
+diff --git a/hexagonrpcd/rpcd.c b/hexagonrpcd/rpcd.c
+index 600237b..c30f3c7 100644
+--- a/hexagonrpcd/rpcd.c
++++ b/hexagonrpcd/rpcd.c
+@@ -19,6 +19,7 @@
+  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+  */
+ 
++#include <dirent.h>
+ #include <errno.h>
+ #include <fcntl.h>
+ #include <libhexagonrpc/error.h>
+@@ -344,8 +345,85 @@ free_compatible:
+ 	return ret;
+ }
+ 
++
++static void copy_file_simple(const char *src, const char *dst)
++{
++	int in = open(src, O_RDONLY);
++	if (in < 0)
++		return;
++	int out = open(dst, O_WRONLY | O_CREAT | O_TRUNC, 0644);
++	if (out < 0) {
++		close(in);
++		return;
++	}
++	char buf[8192];
++	ssize_t n;
++	while ((n = read(in, buf, sizeof(buf))) > 0) {
++		ssize_t off = 0;
++		while (off < n) {
++			ssize_t w = write(out, buf + off, (size_t)(n - off));
++			if (w <= 0)
++				break;
++			off += w;
++		}
++	}
++	close(out);
++	close(in);
++}
++
++static void copy_dir_recursive(const char *src, const char *dst)
++{
++	DIR *d = opendir(src);
++	if (!d)
++		return;
++	mkdir(dst, 0755);
++	struct dirent *ent;
++	char sp[512], dp[512];
++	while ((ent = readdir(d)) != NULL) {
++		if (strcmp(ent->d_name, ".") == 0 || strcmp(ent->d_name, "..") == 0)
++			continue;
++		snprintf(sp, sizeof(sp), "%s/%s", src, ent->d_name);
++		snprintf(dp, sizeof(dp), "%s/%s", dst, ent->d_name);
++		struct stat st;
++		if (stat(sp, &st) != 0)
++			continue;
++		if (S_ISDIR(st.st_mode))
++			copy_dir_recursive(sp, dp);
++		else if (S_ISREG(st.st_mode))
++			copy_file_simple(sp, dp);
++	}
++	closedir(d);
++}
++
++static void write_str_file(const char *path, const char *s)
++{
++	int fd = open(path, O_WRONLY | O_CREAT | O_TRUNC, 0644);
++	if (fd >= 0) {
++		(void)write(fd, s, strlen(s));
++		close(fd);
++	}
++}
++
++static void seed_sensor_registry(void)
++{
++	struct stat st;
++	if (stat("/data/service/el1/public/sensors/registry/parsed_file_list.csv", &st) == 0 && st.st_size > 0)
++		return;
++	for (int i = 0; i < 50; i++) {
++		if (stat("/mnt/vendor/persist/sensors/registry/parsed_file_list.csv", &st) == 0 && st.st_size > 0)
++			break;
++		usleep(100000);
++	}
++	mkdir("/data/service/el1/public/sensors", 0755);
++	copy_dir_recursive("/mnt/vendor/persist/sensors/registry", "/data/service/el1/public/sensors/registry");
++	write_str_file("/data/service/el1/public/sensors/registry/file1", "0\n");
++	write_str_file("/data/service/el1/public/sensors/registry/file2", "0\n");
++}
++
+ int main(int argc, char* argv[])
+ {
++	setvbuf(stdout, NULL, _IONBF, 0);
++	setvbuf(stderr, NULL, _IONBF, 0);
+ 	char *fastrpc_node = NULL;
+ 	const char *device_dir = "/usr/share/qcom/";
+ 	const char *dsp = "";
+@@ -373,7 +451,7 @@ int main(int argc, char* argv[])
+ 	if (guessed_device_dir != NULL)
+ 		device_dir = guessed_device_dir;
+ 
+-	while ((opt = getopt(argc, argv, "c:d:f:p:R:sh")) != -1) {
++	while ((opt = getopt(argc, argv, "c:d:f:p:R:l:sh")) != -1) {
+ 		switch (opt) {
+ 			case 'c':
+ 				create_shell = optarg;
+@@ -391,6 +469,10 @@ int main(int argc, char* argv[])
+ 			case 'R':
+ 				device_dir = optarg;
+ 				break;
++			case 'l':
++				if (freopen(optarg, "w", stdout)) setvbuf(stdout, NULL, _IONBF, 0);
++				if (freopen(optarg, "a", stderr)) setvbuf(stderr, NULL, _IONBF, 0);
++				break;
+ 			case 's':
+ 				attach_sns = true;
+ 				break;
+@@ -411,14 +493,34 @@ int main(int argc, char* argv[])
+ 
+ 	printf("Starting %s (%s) on %s\n", argv[0], attach_sns? "INIT_ATTACH_SNS": "INIT_ATTACH", fastrpc_node);
+ 
+-	fd = open(fastrpc_node, O_RDWR);
++	if (attach_sns)
++		seed_sensor_registry();
++
++	fd = -1;
++	ret = -1;
++	for (int tries = 0; tries < 150; tries++) {
++		fd = open(fastrpc_node, O_RDWR);
++		if (fd < 0) {
++			usleep(100000);
++			continue;
++		}
++		if (attach_sns) {
++			ret = ioctl(fd, FASTRPC_IOCTL_INIT_ATTACH_SNS, NULL);
++			if (ret == 0) break;
++			close(fd);
++			fd = -1;
++			usleep(100000);
++		} else {
++			break;
++		}
++	}
+ 	if (fd < 0) {
+-		fprintf(stderr, "Could not open FastRPC node (%s): %s\n", fastrpc_node, strerror(errno));
++		fprintf(stderr, "Could not open/attach FastRPC node (%s): %s\n", fastrpc_node, strerror(errno));
+ 		goto err_free_pids;
+ 	}
+-
+-	if (attach_sns)
+-		ret = ioctl(fd, FASTRPC_IOCTL_INIT_ATTACH_SNS, NULL);
++	if (attach_sns) {
++		/* already attached above */
++	}
+ 	else if (create_shell != NULL)
+ 		ret = create_shell_pd(fd, create_shell);
+ 	else
+diff --git a/hexagonrpcd/rpcd_builder.c b/hexagonrpcd/rpcd_builder.c
+index 2488c68..b7b260a 100644
+--- a/hexagonrpcd/rpcd_builder.c
++++ b/hexagonrpcd/rpcd_builder.c
+@@ -131,29 +131,28 @@ struct hexagonfs_dirent *construct_root_dir(const char *prefix, const char *dsp)
+ 	}
+ 
+ 	if (sns_cfg != NULL) {
+-		strcpy(sns_cfg, prefix);
+-		strcat(sns_cfg, SENSORS_CONFIG);
++		free(sns_cfg);
++		sns_cfg = strdup("/vendor/etc/sensors/config");
+ 	}
+ 
+ 	if (sns_reg != NULL) {
+-		strcpy(sns_reg, prefix);
+-		strcat(sns_reg, SENSORS_REGISTRY);
++		free(sns_reg);
++		sns_reg = strdup("/data/service/el1/public/sensors/registry");
+ 	}
+ 
+ 	if (sns_reg_config != NULL) {
+-		strcpy(sns_reg_config, prefix);
+-		strcat(sns_reg_config, SNS_REG_CONFIG);
++		free(sns_reg_config);
++		sns_reg_config = strdup("/vendor/etc/sensors/sns_reg_config");
+ 	}
+ 
+ 	if (socinfo != NULL) {
+-		strcpy(socinfo, prefix);
+-		strcat(socinfo, SYSFS_SOCINFO);
++		free(socinfo);
++		socinfo = strdup("/sys/devices/soc0");
+ 	}
+ 
+ 	if (dsp_libs != NULL) {
+-		strcpy(dsp_libs, prefix);
+-		strcat(dsp_libs, DSP_LIBS);
+-		strcat(dsp_libs, dsp);
++		free(dsp_libs);
++		dsp_libs = strdup("/vendor/dsp/adsp");
+ 	}
+ 
+ 	/*
+@@ -162,9 +161,7 @@ struct hexagonfs_dirent *construct_root_dir(const char *prefix, const char *dsp)
+ 	 */
+ 	persist_dir = hfs_mkdir("persist", 1,
+ 				hfs_mkdir("sensors", 1,
+-					hfs_mkdir("registry", 1,
+-						hfs_map("registry", sns_reg)
+-					)
++					hfs_map("registry", sns_reg)
+ 				)
+ 		      );
+ 
+@@ -197,7 +194,8 @@ struct hexagonfs_dirent *construct_root_dir(const char *prefix, const char *dsp)
+ 				)
+ 			);
+ 
+-	return hfs_mkdir("/", 7,
++	struct hexagonfs_dirent *odm_dir = hfs_mkdir("odm", 1, hfs_mkdir("etc", 1, hfs_mkdir("sensor", 1, hfs_map_or_empty("config", sns_cfg))));
++	return hfs_mkdir("/", 8, odm_dir,
+ 			hfs_mkdir("mnt", 1,
+ 				hfs_mkdir("vendor", 2,
+ 					persist_dir,

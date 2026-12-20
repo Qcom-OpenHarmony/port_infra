@@ -113,6 +113,22 @@ fi
         echo "set_inode_field etc/bootanimation/bootanimation_custom_config.json uid 0"
         echo "set_inode_field etc/bootanimation/bootanimation_custom_config.json gid 0"
     fi
+    SENSORS_CFG_DIR="${PORT_WORK}/vendor_oneplus/pad3pro/etc/sensors"
+    if [ -d "$SENSORS_CFG_DIR" ]; then
+        echo "mkdir etc/sensors"
+        echo "set_inode_field etc/sensors mode 040755"
+        echo "mkdir etc/sensors/config"
+        echo "set_inode_field etc/sensors/config mode 040755"
+        for sf in sns_reg_config config/json.lst config/json_list config/dummy.json; do
+            if [ -f "${SENSORS_CFG_DIR}/${sf}" ]; then
+                echo "rm etc/sensors/${sf}"
+                echo "write ${SENSORS_CFG_DIR}/${sf} etc/sensors/${sf}"
+                echo "set_inode_field etc/sensors/${sf} mode 0100644"
+                echo "set_inode_field etc/sensors/${sf} uid 0"
+                echo "set_inode_field etc/sensors/${sf} gid 0"
+            fi
+        done
+    fi
     if [ -f "$TURNIP_SO" ]; then
         echo "rm lib64/libvulkan_freedreno.so"
         echo "write ${TURNIP_SO} lib64/libvulkan_freedreno.so"
