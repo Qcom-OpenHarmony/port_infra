@@ -26,7 +26,7 @@ VENDOR_FW_DIR="${PORT_WORK}/firmware_oneplus_pad3pro/vendor_firmware"
 VENDOR_DLKM_IMG="${PORT_WORK}/blobs/vendor_dlkm_a.img"
 HEXAGONRPCD_BIN="${PORT_WORK}/blobs/hexagonrpcd"
 WLAN_MAC_BIN="${PORT_WORK}/blobs/wlan_mac.bin"
-KERNEL_OUT_DIR="$(dirname "$(dirname "$(dirname "$KERNEL_IMG")")")"
+KERNEL_OUT_DIR="$(dirname "$(dirname "$(dirname "$(dirname "$KERNEL_IMG")")")")"
 RFKILL_KO="${KERNEL_OUT_DIR}/net/rfkill/rfkill.ko"
 LIBARC4_KO="${KERNEL_OUT_DIR}/lib/crypto/libarc4.ko"
 OHOS_VENDOR_OUT="${OHOS_ROOT}/out/pad3pro/packages/phone/vendor"
@@ -270,15 +270,32 @@ debugfs -w -f "$DBG_CMDS" "$VENDOR_STAGED" >/dev/null 2>&1 || true
 e2fsck -fy "$VENDOR_STAGED" >/dev/null 2>&1 || true
 rm -f "$DBG_CMDS"
 echo "Staged vendor.img verified:"
-debugfs -R "ls -l lib64/libvulkan_freedreno.so" "$VENDOR_STAGED" 2>/dev/null | tail -n 3
-debugfs -R "ls -l lib64/libaudio_render_adapter.z.so" "$VENDOR_STAGED" 2>/dev/null | tail -n 3
-debugfs -R "ls -l lib64/libbt_vendor.z.so" "$VENDOR_STAGED" 2>/dev/null | tail -n 3
-debugfs -R "ls -l lib64/chipset-sdk/libbt_vendor.z.so" "$VENDOR_STAGED" 2>/dev/null | tail -n 3
-debugfs -R "ls -l lib64/libcamera_host_vdi_impl_1.0.z.so" "$VENDOR_STAGED" 2>/dev/null | tail -n 3
-debugfs -R "ls -l lib64/libhdi_sensor_impl.z.so" "$VENDOR_STAGED" 2>/dev/null | tail -n 3
-debugfs -R "ls -l lib/modules" "$VENDOR_STAGED" 2>/dev/null | tail -n 5
-debugfs -R "ls -l bin" "$VENDOR_STAGED" 2>/dev/null | tail -n 12
-debugfs -R "ls -l firmware/wlan/qca_cld/peach_v2" "$VENDOR_STAGED" 2>/dev/null | tail -n 5
+for vp in \
+    lib64/libvulkan_freedreno.so \
+    lib64/libaudio_render_adapter.z.so \
+    lib64/libaudio_capture_adapter.z.so \
+    lib64/libbt_vendor.z.so \
+    lib64/chipset-sdk/libbt_vendor.z.so \
+    lib64/libcamera_host_vdi_impl_1.0.z.so \
+    lib64/libhdi_sensor_impl.z.so \
+    lib64/passthrough/libdisplay_buffer_vendor.z.so \
+    lib/modules/rfkill.ko \
+    lib/modules/libarc4.ko \
+    bin/hexagonrpcd \
+    bin/pad3pro_modload \
+    bin/pad3pro_pd_mapper \
+    bin/pad3pro_bt_prewarm \
+    etc/audio/audio_policy_config.xml \
+    etc/param/product_pad3pro.para \
+    firmware/wlan/qca_cld/peach_v2/wlan_mac.bin; do
+    if debugfs -R "stat ${vp}" "$VENDOR_STAGED" 2>&1 | grep -q "Inode:"; then
+        sz=$(debugfs -R "stat ${vp}" "$VENDOR_STAGED" 2>/dev/null | awk '/Size:/{for(i=1;i<=NF;i++) if($i=="Size:") {print $(i+1); exit}}')
+        echo "  [OK] vendor/${vp} (${sz} B)"
+    else
+        echo "  [MISSING!!] vendor/${vp}" >&2
+        exit 1
+    fi
+done
 
 echo "=== [3/5] Building boot.img (v4, OHOS 6.12 kernel + OHOS cmdline) ==="
 python3 "$MKBOOTIMG" \
@@ -338,9 +355,21 @@ fi
 # Prevent teecd from crash-looping on SM8850 (no Huawei/TrustZone /dev/tc_ns_client)
 debugfs -w -R "rm system/etc/init/teecd.cfg" "$RAW_SYS" >/dev/null 2>&1 || true
 echo "Staged system.img SceneBoard check:"
-debugfs -R "ls -l system/app/SceneBoard" "$RAW_SYS" 2>/dev/null | tail -n 5 || true
-debugfs -R "ls -l system/etc/systemui/poweroff_config.json" "$RAW_SYS" 2>/dev/null | tail -n 3 || true
-debugfs -R "ls -l system/etc/scb_effect_config/gesture_navigation_setting.json" "$RAW_SYS" 2>/dev/null | tail -n 3 || true
+for sp in \
+    system/app/SceneBoard/SceneBoard.hap \
+    system/app/com.ohos.filemanager/FileManager.hap \
+    system/app/com.ohos.floatingnavigation/Floatingnavigation.hap \
+    system/etc/systemui/poweroff_config.json \
+    system/etc/scb_effect_config/gesture_navigation_setting.json \
+    system/etc/window/resources/window_manager_config.xml; do
+    if debugfs -R "stat ${sp}" "$RAW_SYS" 2>&1 | grep -q "Inode:"; then
+        sz=$(debugfs -R "stat ${sp}" "$RAW_SYS" 2>/dev/null | awk '/Size:/{for(i=1;i<=NF;i++) if($i=="Size:") {print $(i+1); exit}}')
+        echo "  [OK] ${sp} (${sz} B)"
+    else
+        echo "  [MISSING!!] ${sp}" >&2
+        exit 1
+    fi
+done
 
 EXTRA_PART_ARGS=()
 if [ -f "$VENDOR_DLKM_IMG" ]; then
