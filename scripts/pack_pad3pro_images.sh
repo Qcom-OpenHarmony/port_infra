@@ -206,9 +206,23 @@ fi
         echo "set_inode_field lib64/libhdi_sensor_impl.z.so uid 0"
         echo "set_inode_field lib64/libhdi_sensor_impl.z.so gid 0"
     fi
-    if [ -f "${OHOS_VENDOR_OUT}/lib64/chipsetsdk/libbt_vendor.z.so" ]; then
+    if [ -f "${OHOS_VENDOR_OUT}/lib64/chipset-sdk/libbt_vendor.z.so" ]; then
+        echo "rm lib64/libbt_vendor.z.so"
+        echo "symlink lib64/libbt_vendor.z.so chipset-sdk/libbt_vendor.z.so"
+        echo "rm lib64/chipsetsdk/libbt_vendor.z.so"
+        echo "symlink lib64/chipsetsdk/libbt_vendor.z.so ../chipset-sdk/libbt_vendor.z.so"
+    elif [ -f "${OHOS_VENDOR_OUT}/lib64/chipsetsdk/libbt_vendor.z.so" ]; then
         echo "rm lib64/libbt_vendor.z.so"
         echo "symlink lib64/libbt_vendor.z.so chipsetsdk/libbt_vendor.z.so"
+    fi
+    # Phase 2B: SM8850 dual-camera VDI (SC1320CS + SC820CS, IFE-LITE RDI0)
+    CAM_VDI_SO="${OHOS_ROOT}/out/pad3pro/hdf/drivers_peripheral_camera/libcamera_host_vdi_impl_1.0.z.so"
+    if [ -f "$CAM_VDI_SO" ]; then
+        echo "rm lib64/libcamera_host_vdi_impl_1.0.z.so"
+        echo "write ${CAM_VDI_SO} lib64/libcamera_host_vdi_impl_1.0.z.so"
+        echo "set_inode_field lib64/libcamera_host_vdi_impl_1.0.z.so mode 0100644"
+        echo "set_inode_field lib64/libcamera_host_vdi_impl_1.0.z.so uid 0"
+        echo "set_inode_field lib64/libcamera_host_vdi_impl_1.0.z.so gid 0"
     fi
     # FastRPC ADSP daemon (hexagonrpcd)
     if [ -f "$HEXAGONRPCD_BIN" ]; then
@@ -258,7 +272,9 @@ rm -f "$DBG_CMDS"
 echo "Staged vendor.img verified:"
 debugfs -R "ls -l lib64/libvulkan_freedreno.so" "$VENDOR_STAGED" 2>/dev/null | tail -n 3
 debugfs -R "ls -l lib64/libaudio_render_adapter.z.so" "$VENDOR_STAGED" 2>/dev/null | tail -n 3
-debugfs -R "ls -l lib64/chipsetsdk/libbt_vendor.z.so" "$VENDOR_STAGED" 2>/dev/null | tail -n 3
+debugfs -R "ls -l lib64/libbt_vendor.z.so" "$VENDOR_STAGED" 2>/dev/null | tail -n 3
+debugfs -R "ls -l lib64/chipset-sdk/libbt_vendor.z.so" "$VENDOR_STAGED" 2>/dev/null | tail -n 3
+debugfs -R "ls -l lib64/libcamera_host_vdi_impl_1.0.z.so" "$VENDOR_STAGED" 2>/dev/null | tail -n 3
 debugfs -R "ls -l lib64/libhdi_sensor_impl.z.so" "$VENDOR_STAGED" 2>/dev/null | tail -n 3
 debugfs -R "ls -l lib/modules" "$VENDOR_STAGED" 2>/dev/null | tail -n 5
 debugfs -R "ls -l bin" "$VENDOR_STAGED" 2>/dev/null | tail -n 12
