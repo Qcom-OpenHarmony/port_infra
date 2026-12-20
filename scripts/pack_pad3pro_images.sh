@@ -24,6 +24,12 @@ MESA_ZINK_DIR="${OHOS_ROOT}/out/pad3pro/thirdparty/mesa3d/lib"
 LLVM_STRIP="${OHOS_ROOT}/prebuilts/clang/ohos/linux-x86_64/llvm/bin/llvm-strip"
 VENDOR_FW_DIR="${PORT_WORK}/firmware_oneplus_pad3pro/vendor_firmware"
 VENDOR_DLKM_IMG="${PORT_WORK}/blobs/vendor_dlkm_a.img"
+HEXAGONRPCD_BIN="${PORT_WORK}/blobs/hexagonrpcd"
+WLAN_MAC_BIN="${PORT_WORK}/blobs/wlan_mac.bin"
+KERNEL_OUT_DIR="$(dirname "$(dirname "$(dirname "$KERNEL_IMG")")")"
+RFKILL_KO="${KERNEL_OUT_DIR}/net/rfkill/rfkill.ko"
+LIBARC4_KO="${KERNEL_OUT_DIR}/lib/crypto/libarc4.ko"
+OHOS_VENDOR_OUT="${OHOS_ROOT}/out/pad3pro/packages/phone/vendor"
 MKBOOTIMG="${PORT_WORK}/kernel_src_sm8850/kernel_platform/tools/mkbootimg/mkbootimg.py"
 MKSUPER="${PORT_WORK}/port_infra/scripts/mksuper.py"
 OUT_DIR="${PORT_WORK}/out_pad3pro_flash"
@@ -84,6 +90,9 @@ fi
     echo "mkdir soccp_firmware"
     echo "mkdir firmware"
     echo "mkdir dlkm"
+    echo "mkdir bin"
+    echo "mkdir lib"
+    echo "mkdir lib/modules"
     echo "mkdir lib64"
     echo "mkdir lib64/chipsetsdk"
     echo "mkdir etc/param"
@@ -175,6 +184,72 @@ fi
             echo "set_inode_field firmware/${rel} gid 0"
         done < <(find "$VENDOR_FW_DIR" -mindepth 1 -type f | sort)
     fi
+    # Phase 2B/2C: SM8850 AudioReach SPF audio adapters + Sensor VDI + BT vendor symlink
+    if [ -f "${OHOS_VENDOR_OUT}/lib64/libsm8850_audio_render_adapter.z.so" ]; then
+        echo "rm lib64/libaudio_render_adapter.z.so"
+        echo "write ${OHOS_VENDOR_OUT}/lib64/libsm8850_audio_render_adapter.z.so lib64/libaudio_render_adapter.z.so"
+        echo "set_inode_field lib64/libaudio_render_adapter.z.so mode 0100644"
+        echo "set_inode_field lib64/libaudio_render_adapter.z.so uid 0"
+        echo "set_inode_field lib64/libaudio_render_adapter.z.so gid 0"
+    fi
+    if [ -f "${OHOS_VENDOR_OUT}/lib64/libsm8850_audio_capture_adapter.z.so" ]; then
+        echo "rm lib64/libaudio_capture_adapter.z.so"
+        echo "write ${OHOS_VENDOR_OUT}/lib64/libsm8850_audio_capture_adapter.z.so lib64/libaudio_capture_adapter.z.so"
+        echo "set_inode_field lib64/libaudio_capture_adapter.z.so mode 0100644"
+        echo "set_inode_field lib64/libaudio_capture_adapter.z.so uid 0"
+        echo "set_inode_field lib64/libaudio_capture_adapter.z.so gid 0"
+    fi
+    if [ -f "${OHOS_VENDOR_OUT}/lib64/libsm8850_sensor_vdi_impl.z.so" ]; then
+        echo "rm lib64/libhdi_sensor_impl.z.so"
+        echo "write ${OHOS_VENDOR_OUT}/lib64/libsm8850_sensor_vdi_impl.z.so lib64/libhdi_sensor_impl.z.so"
+        echo "set_inode_field lib64/libhdi_sensor_impl.z.so mode 0100644"
+        echo "set_inode_field lib64/libhdi_sensor_impl.z.so uid 0"
+        echo "set_inode_field lib64/libhdi_sensor_impl.z.so gid 0"
+    fi
+    if [ -f "${OHOS_VENDOR_OUT}/lib64/chipsetsdk/libbt_vendor.z.so" ]; then
+        echo "rm lib64/libbt_vendor.z.so"
+        echo "symlink lib64/libbt_vendor.z.so chipsetsdk/libbt_vendor.z.so"
+    fi
+    # FastRPC ADSP daemon (hexagonrpcd)
+    if [ -f "$HEXAGONRPCD_BIN" ]; then
+        echo "rm bin/hexagonrpcd"
+        echo "write ${HEXAGONRPCD_BIN} bin/hexagonrpcd"
+        echo "set_inode_field bin/hexagonrpcd mode 0100755"
+        echo "set_inode_field bin/hexagonrpcd uid 0"
+        echo "set_inode_field bin/hexagonrpcd gid 0"
+    fi
+    # Out-of-tree prerequisite kernel modules (rfkill + libarc4) for WCN786x Wi-Fi & BT
+    if [ -f "$RFKILL_KO" ]; then
+        echo "rm lib/modules/rfkill.ko"
+        echo "write ${RFKILL_KO} lib/modules/rfkill.ko"
+        echo "set_inode_field lib/modules/rfkill.ko mode 0100644"
+        echo "set_inode_field lib/modules/rfkill.ko uid 0"
+        echo "set_inode_field lib/modules/rfkill.ko gid 0"
+    fi
+    if [ -f "$LIBARC4_KO" ]; then
+        echo "rm lib/modules/libarc4.ko"
+        echo "write ${LIBARC4_KO} lib/modules/libarc4.ko"
+        echo "set_inode_field lib/modules/libarc4.ko mode 0100644"
+        echo "set_inode_field lib/modules/libarc4.ko uid 0"
+        echo "set_inode_field lib/modules/libarc4.ko gid 0"
+    fi
+    # WCN786x Peach v2 Wi-Fi firmware symlinks & MAC config
+    echo "rm firmware/peach"
+    echo "symlink firmware/peach /vendor/firmware_mnt/image/peach"
+    echo "mkdir firmware/wlan"
+    echo "mkdir firmware/wlan/qca_cld"
+    echo "mkdir firmware/wlan/qca_cld/peach_v2"
+    echo "rm firmware/wlan/WCNSS_qcom_cfg.ini"
+    echo "symlink firmware/wlan/WCNSS_qcom_cfg.ini /mnt/vendor/persist/wlan/WCNSS_qcom_cfg.ini"
+    echo "rm firmware/wlan/qca_cld/peach_v2/WCNSS_qcom_cfg.ini"
+    echo "symlink firmware/wlan/qca_cld/peach_v2/WCNSS_qcom_cfg.ini /mnt/vendor/persist/wlan/WCNSS_qcom_cfg.ini"
+    if [ -f "$WLAN_MAC_BIN" ]; then
+        echo "rm firmware/wlan/qca_cld/peach_v2/wlan_mac.bin"
+        echo "write ${WLAN_MAC_BIN} firmware/wlan/qca_cld/peach_v2/wlan_mac.bin"
+        echo "set_inode_field firmware/wlan/qca_cld/peach_v2/wlan_mac.bin mode 0100644"
+        echo "set_inode_field firmware/wlan/qca_cld/peach_v2/wlan_mac.bin uid 0"
+        echo "set_inode_field firmware/wlan/qca_cld/peach_v2/wlan_mac.bin gid 0"
+    fi
 } > "$DBG_CMDS"
 
 debugfs -w -f "$DBG_CMDS" "$VENDOR_STAGED" >/dev/null 2>&1 || true
@@ -182,7 +257,12 @@ e2fsck -fy "$VENDOR_STAGED" >/dev/null 2>&1 || true
 rm -f "$DBG_CMDS"
 echo "Staged vendor.img verified:"
 debugfs -R "ls -l lib64/libvulkan_freedreno.so" "$VENDOR_STAGED" 2>/dev/null | tail -n 3
-debugfs -R "ls -l etc/vulkan/icd.d" "$VENDOR_STAGED" 2>/dev/null | tail -n 5
+debugfs -R "ls -l lib64/libaudio_render_adapter.z.so" "$VENDOR_STAGED" 2>/dev/null | tail -n 3
+debugfs -R "ls -l lib64/chipsetsdk/libbt_vendor.z.so" "$VENDOR_STAGED" 2>/dev/null | tail -n 3
+debugfs -R "ls -l lib64/libhdi_sensor_impl.z.so" "$VENDOR_STAGED" 2>/dev/null | tail -n 3
+debugfs -R "ls -l lib/modules" "$VENDOR_STAGED" 2>/dev/null | tail -n 5
+debugfs -R "ls -l bin" "$VENDOR_STAGED" 2>/dev/null | tail -n 12
+debugfs -R "ls -l firmware/wlan/qca_cld/peach_v2" "$VENDOR_STAGED" 2>/dev/null | tail -n 5
 
 echo "=== [3/5] Building boot.img (v4, OHOS 6.12 kernel + OHOS cmdline) ==="
 python3 "$MKBOOTIMG" \
@@ -239,6 +319,10 @@ if debugfs -R "dump system/etc/param/distributed_file.para ${DF_PARA_TMP}" "$RAW
     debugfs -w -R "set_inode_field system/etc/param/distributed_file.para mode 0100644" "$RAW_SYS" >/dev/null 2>&1 || true
     rm -f "$DF_PARA_TMP"
 fi
+echo "Staged system.img SceneBoard check:"
+debugfs -R "ls -l system/app/SceneBoard" "$RAW_SYS" 2>/dev/null | tail -n 5 || true
+debugfs -R "ls -l system/etc/systemui/poweroff_config.json" "$RAW_SYS" 2>/dev/null | tail -n 3 || true
+debugfs -R "ls -l system/etc/scb_effect_config/gesture_navigation_setting.json" "$RAW_SYS" 2>/dev/null | tail -n 3 || true
 
 EXTRA_PART_ARGS=()
 if [ -f "$VENDOR_DLKM_IMG" ]; then
