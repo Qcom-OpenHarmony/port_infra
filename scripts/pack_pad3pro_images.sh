@@ -192,6 +192,20 @@ for pair in "system:${RAW_SYS}" "sys_prod:${RAW_SP}" "chip_prod:${RAW_CP}"; do
     fi
 done
 
+# Disable HMDFS in staged system_raw.img so GKI 6.12 uses standard LocalMount (user 100 Verified: true)
+if [ "$RAW_SYS" = "${OHOS_IMG_DIR}/system.img" ]; then
+    cp -f "$RAW_SYS" "${OUT_DIR}/system_raw.img"
+    RAW_SYS="${OUT_DIR}/system_raw.img"
+fi
+DF_PARA_TMP="${OUT_DIR}/distributed_file.para"
+if debugfs -R "dump system/etc/param/distributed_file.para ${DF_PARA_TMP}" "$RAW_SYS" >/dev/null 2>&1 && [ -f "$DF_PARA_TMP" ]; then
+    sed -i 's/const.distributed_file_property.enabled=true/const.distributed_file_property.enabled=false/' "$DF_PARA_TMP"
+    debugfs -w -R "rm system/etc/param/distributed_file.para" "$RAW_SYS" >/dev/null 2>&1 || true
+    debugfs -w -R "write ${DF_PARA_TMP} system/etc/param/distributed_file.para" "$RAW_SYS" >/dev/null 2>&1 || true
+    debugfs -w -R "set_inode_field system/etc/param/distributed_file.para mode 0100644" "$RAW_SYS" >/dev/null 2>&1 || true
+    rm -f "$DF_PARA_TMP"
+fi
+
 EXTRA_PART_ARGS=()
 if [ -f "$VENDOR_DLKM_IMG" ]; then
     echo "Including stock vendor_dlkm_a.img in super.img"
