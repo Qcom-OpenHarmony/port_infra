@@ -12,8 +12,14 @@ set -euo pipefail
 OHOS_ROOT="${OHOS_ROOT:-/home/ohctf/qcom_oplus_oh7}"
 PORT_WORK="${PORT_WORK:-/home/ohctf/port_work}"
 OHOS_IMG_DIR="${OHOS_ROOT}/out/pad3pro/packages/phone/images"
-KERNEL_IMG="${PORT_WORK}/out_kernel_sm8850/arch/arm64/boot/Image"
-TURNIP_SO="${PORT_WORK}/out_turnip_ohos/libvulkan_freedreno.so"
+KERNEL_IMG="${KERNEL_IMG:-${PORT_WORK}/out_kernel_exact_5fd39602326e_scx/arch/arm64/boot/Image}"
+if [ ! -f "$KERNEL_IMG" ]; then
+    KERNEL_IMG="${PORT_WORK}/out_kernel_sm8850/arch/arm64/boot/Image"
+fi
+TURNIP_SO="${TURNIP_SO:-${PORT_WORK}/out_turnip_ohos/lib64/libvulkan_freedreno.so}"
+if [ ! -f "$TURNIP_SO" ]; then
+    TURNIP_SO="${PORT_WORK}/out_turnip_ohos/libvulkan_freedreno.so"
+fi
 MESA_ZINK_DIR="${OHOS_ROOT}/out/pad3pro/thirdparty/mesa3d/lib"
 LLVM_STRIP="${OHOS_ROOT}/prebuilts/clang/ohos/linux-x86_64/llvm/bin/llvm-strip"
 VENDOR_FW_DIR="${PORT_WORK}/firmware_oneplus_pad3pro/vendor_firmware"
@@ -80,6 +86,15 @@ fi
     echo "mkdir dlkm"
     echo "mkdir lib64"
     echo "mkdir lib64/chipsetsdk"
+    echo "mkdir etc/param"
+    PRODUCT_PARA="${PORT_WORK}/vendor_oneplus/pad3pro/etc/param/product_pad3pro.para"
+    if [ -f "$PRODUCT_PARA" ]; then
+        echo "rm etc/param/product_pad3pro.para"
+        echo "write ${PRODUCT_PARA} etc/param/product_pad3pro.para"
+        echo "set_inode_field etc/param/product_pad3pro.para mode 0100644"
+        echo "set_inode_field etc/param/product_pad3pro.para uid 0"
+        echo "set_inode_field etc/param/product_pad3pro.para gid 0"
+    fi
     if [ -f "$TURNIP_SO" ]; then
         echo "rm lib64/libvulkan_freedreno.so"
         echo "write ${TURNIP_SO} lib64/libvulkan_freedreno.so"
