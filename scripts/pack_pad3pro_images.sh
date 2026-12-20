@@ -319,6 +319,8 @@ if debugfs -R "dump system/etc/param/distributed_file.para ${DF_PARA_TMP}" "$RAW
     debugfs -w -R "set_inode_field system/etc/param/distributed_file.para mode 0100644" "$RAW_SYS" >/dev/null 2>&1 || true
     rm -f "$DF_PARA_TMP"
 fi
+# Prevent teecd from crash-looping on SM8850 (no Huawei/TrustZone /dev/tc_ns_client)
+debugfs -w -R "rm system/etc/init/teecd.cfg" "$RAW_SYS" >/dev/null 2>&1 || true
 echo "Staged system.img SceneBoard check:"
 debugfs -R "ls -l system/app/SceneBoard" "$RAW_SYS" 2>/dev/null | tail -n 5 || true
 debugfs -R "ls -l system/etc/systemui/poweroff_config.json" "$RAW_SYS" 2>/dev/null | tail -n 3 || true
