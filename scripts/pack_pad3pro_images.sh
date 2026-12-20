@@ -138,14 +138,26 @@ echo "=== [3/5] Building boot.img (v4, OHOS 6.12 kernel + OHOS cmdline) ==="
 python3 "$MKBOOTIMG" \
     --header_version 4 \
     --kernel "$KERNEL_IMG" \
-    --cmdline "ohos.boot.hardware=pad3pro default_boot_device=soc/1d84000.ufshc hardware=pad3pro ohos.boot.sn=4C74D434 firmware_class.path=/vendor/firmware" \
+    --cmdline "ohos.boot.hardware=pad3pro default_boot_device=soc/1d84000.ufshc hardware=pad3pro ohos.boot.sn=4C74D434 firmware_class.path=/vendor/firmware selinux=0" \
     --output "${OUT_DIR}/boot.img"
 
-echo "=== [4/5] Building init_boot.img (v4, OHOS ramdisk) ==="
+echo "=== [4/5] Building init_boot.img (v4, LZ4-legacy OHOS ramdisk with mountpoints) ==="
+LZ4_BIN="$(command -v lz4 || echo "${PORT_WORK}/kernel_src_sm8850/kernel_platform/prebuilts/kernel-build-tools/linux-x86/bin/lz4")"
+RD_WORK="${OUT_DIR}/ramdisk_work"
+rm -rf "$RD_WORK"
+mkdir -p "$RD_WORK"
+(
+    cd "$RD_WORK"
+    gzip -dc "${OHOS_IMG_DIR}/ramdisk.img" | cpio -id --quiet
+    mkdir -p vendor sys_prod chip_prod vendor_dlkm config data misc
+    find . | LC_ALL=C sort | cpio -o -H newc --quiet | "$LZ4_BIN" -l -12 -c > "${OUT_DIR}/ramdisk.lz4"
+)
+rm -rf "$RD_WORK"
 python3 "$MKBOOTIMG" \
     --header_version 4 \
-    --ramdisk "${OHOS_IMG_DIR}/ramdisk.img" \
+    --ramdisk "${OUT_DIR}/ramdisk.lz4" \
     --output "${OUT_DIR}/init_boot.img"
+rm -f "${OUT_DIR}/ramdisk.lz4"
 
 # Unsparse system/sys_prod/chip_prod if needed before packing into raw super
 RAW_SYS="${OHOS_IMG_DIR}/system.img"
