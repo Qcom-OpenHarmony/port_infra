@@ -47,6 +47,10 @@ PATCH_ROOT="${PORT_WORK}/port_infra/patches"
 if [ -d "$PATCH_ROOT" ]; then
     while IFS= read -r -d '' patch_dir; do
         rel_repo="${patch_dir#${PATCH_ROOT}/}"
+        if [ "$rel_repo" = "hexagonrpc" ]; then
+            echo "[SKIP] External standalone repo patch: $rel_repo"
+            continue
+        fi
         target_repo="${OHOS_ROOT}/${rel_repo}"
         mapfile -t patches < <(find "$patch_dir" -maxdepth 1 -name '*.patch' | sort)
         [ "${#patches[@]}" -eq 0 ] && continue
