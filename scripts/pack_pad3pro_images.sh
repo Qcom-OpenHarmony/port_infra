@@ -256,11 +256,11 @@ fi
     fi
     INIT_CFG="${PORT_WORK}/device_board_oneplus/pad3pro/cfg/init.pad3pro.cfg"
     if [ -f "$INIT_CFG" ]; then
-        echo "rm etc/init/init.pad3pro.cfg"
-        echo "write ${INIT_CFG} etc/init/init.pad3pro.cfg"
-        echo "set_inode_field etc/init/init.pad3pro.cfg mode 0100644"
-        echo "set_inode_field etc/init/init.pad3pro.cfg uid 0"
-        echo "set_inode_field etc/init/init.pad3pro.cfg gid 0"
+        echo "rm etc/init.pad3pro.cfg"
+        echo "write ${INIT_CFG} etc/init.pad3pro.cfg"
+        echo "set_inode_field etc/init.pad3pro.cfg mode 0100644"
+        echo "set_inode_field etc/init.pad3pro.cfg uid 0"
+        echo "set_inode_field etc/init.pad3pro.cfg gid 0"
     fi
     # Stage freshly built SM8850 display composer/buffer VDI libs (nonblock atomic commit + FB cache)
     if [ -f "${OHOS_VENDOR_OUT}/lib64/libdisplay_composer_vendor.z.so" ]; then
@@ -323,6 +323,8 @@ for vp in \
     lib64/chipset-sdk/libbt_vendor.z.so \
     lib64/libcamera_host_vdi_impl_1.0.z.so \
     lib64/libhdi_sensor_impl.z.so \
+    lib64/libdisplay_composer_vendor.z.so \
+    lib64/passthrough/libdisplay_buffer_vdi_impl.z.so \
     lib64/passthrough/libdisplay_buffer_vendor.z.so \
     lib/modules/rfkill.ko \
     lib/modules/libarc4.ko \
@@ -331,6 +333,7 @@ for vp in \
     bin/pad3pro_modload \
     bin/pad3pro_pd_mapper \
     bin/pad3pro_bt_prewarm \
+    etc/init.pad3pro.cfg \
     etc/audio/audio_policy_config.xml \
     etc/param/product_pad3pro.para \
     etc/selinux/targeted/contexts/file_contexts \
@@ -420,6 +423,15 @@ if debugfs -R "dump system/etc/param/distributed_file.para ${DF_PARA_TMP}" "$RAW
     debugfs -w -R "write ${DF_PARA_TMP} system/etc/param/distributed_file.para" "$RAW_SYS" >/dev/null 2>&1 || true
     debugfs -w -R "set_inode_field system/etc/param/distributed_file.para mode 0100644" "$RAW_SYS" >/dev/null 2>&1 || true
     rm -f "$DF_PARA_TMP"
+fi
+# Stage latest display_manager_config.xml into system.img
+DISP_CFG="${PORT_WORK}/vendor_oneplus/pad3pro/window_config/display_manager_config.xml"
+if [ -f "$DISP_CFG" ]; then
+    debugfs -w -R "rm system/etc/window/resources/display_manager_config.xml" "$RAW_SYS" >/dev/null 2>&1 || true
+    debugfs -w -R "write ${DISP_CFG} system/etc/window/resources/display_manager_config.xml" "$RAW_SYS" >/dev/null 2>&1
+    debugfs -w -R "set_inode_field system/etc/window/resources/display_manager_config.xml mode 0100644" "$RAW_SYS" >/dev/null 2>&1
+    debugfs -w -R "set_inode_field system/etc/window/resources/display_manager_config.xml uid 0" "$RAW_SYS" >/dev/null 2>&1
+    debugfs -w -R "set_inode_field system/etc/window/resources/display_manager_config.xml gid 0" "$RAW_SYS" >/dev/null 2>&1
 fi
 # Prevent teecd from crash-looping on SM8850 (no Huawei/TrustZone /dev/tc_ns_client)
 debugfs -w -R "rm system/etc/init/teecd.cfg" "$RAW_SYS" >/dev/null 2>&1 || true
