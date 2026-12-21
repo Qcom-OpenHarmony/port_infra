@@ -232,6 +232,15 @@ fi
         echo "set_inode_field bin/hexagonrpcd uid 0"
         echo "set_inode_field bin/hexagonrpcd gid 0"
     fi
+    # USB HDC UDC keepalive script
+    DIAG_SH="${PORT_WORK}/device_board_oneplus/pad3pro/cfg/pad3pro_diag.sh"
+    if [ -f "$DIAG_SH" ]; then
+        echo "rm bin/pad3pro_diag.sh"
+        echo "write ${DIAG_SH} bin/pad3pro_diag.sh"
+        echo "set_inode_field bin/pad3pro_diag.sh mode 0100755"
+        echo "set_inode_field bin/pad3pro_diag.sh uid 0"
+        echo "set_inode_field bin/pad3pro_diag.sh gid 0"
+    fi
     # Out-of-tree prerequisite kernel modules (rfkill + libarc4) for WCN786x Wi-Fi & BT
     if [ -f "$RFKILL_KO" ]; then
         echo "rm lib/modules/rfkill.ko"
@@ -282,6 +291,7 @@ for vp in \
     lib/modules/rfkill.ko \
     lib/modules/libarc4.ko \
     bin/hexagonrpcd \
+    bin/pad3pro_diag.sh \
     bin/pad3pro_modload \
     bin/pad3pro_pd_mapper \
     bin/pad3pro_bt_prewarm \
@@ -354,8 +364,23 @@ if debugfs -R "dump system/etc/param/distributed_file.para ${DF_PARA_TMP}" "$RAW
 fi
 # Prevent teecd from crash-looping on SM8850 (no Huawei/TrustZone /dev/tc_ns_client)
 debugfs -w -R "rm system/etc/init/teecd.cfg" "$RAW_SYS" >/dev/null 2>&1 || true
+# Upstream base/startup/init/services/etc/BUILD.gn sets install_enable=false on passwd & group
+# whenever init_extra_static_modules != "" (our super_lp_init). Always ensure both are present!
+for ugf in passwd group; do
+    src_ug="${OHOS_ROOT}/base/startup/init/services/etc/${ugf}"
+    if [ -f "$src_ug" ]; then
+        debugfs -w -R "rm system/etc/${ugf}" "$RAW_SYS" >/dev/null 2>&1 || true
+        debugfs -w -R "write ${src_ug} system/etc/${ugf}" "$RAW_SYS" >/dev/null 2>&1
+        debugfs -w -R "set_inode_field system/etc/${ugf} mode 0100644" "$RAW_SYS" >/dev/null 2>&1
+        debugfs -w -R "set_inode_field system/etc/${ugf} uid 0" "$RAW_SYS" >/dev/null 2>&1
+        debugfs -w -R "set_inode_field system/etc/${ugf} gid 0" "$RAW_SYS" >/dev/null 2>&1
+    fi
+done
+e2fsck -fy "$RAW_SYS" >/dev/null 2>&1 || true
 echo "Staged system.img SceneBoard check:"
 for sp in \
+    system/etc/passwd \
+    system/etc/group \
     system/app/SceneBoard/SceneBoard.hap \
     system/app/com.ohos.filemanager/FileManager.hap \
     system/app/com.ohos.floatingnavigation/Floatingnavigation.hap \
