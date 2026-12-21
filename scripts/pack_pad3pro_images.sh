@@ -245,7 +245,7 @@ fi
         echo "set_inode_field bin/hexagonrpcd uid 0"
         echo "set_inode_field bin/hexagonrpcd gid 0"
     fi
-    # USB HDC UDC keepalive script
+    # USB HDC UDC keepalive + WALT/KGSL interactive tuning script
     DIAG_SH="${PORT_WORK}/device_board_oneplus/pad3pro/cfg/pad3pro_diag.sh"
     if [ -f "$DIAG_SH" ]; then
         echo "rm bin/pad3pro_diag.sh"
@@ -253,6 +253,29 @@ fi
         echo "set_inode_field bin/pad3pro_diag.sh mode 0100755"
         echo "set_inode_field bin/pad3pro_diag.sh uid 0"
         echo "set_inode_field bin/pad3pro_diag.sh gid 0"
+    fi
+    INIT_CFG="${PORT_WORK}/device_board_oneplus/pad3pro/cfg/init.pad3pro.cfg"
+    if [ -f "$INIT_CFG" ]; then
+        echo "rm etc/init/init.pad3pro.cfg"
+        echo "write ${INIT_CFG} etc/init/init.pad3pro.cfg"
+        echo "set_inode_field etc/init/init.pad3pro.cfg mode 0100644"
+        echo "set_inode_field etc/init/init.pad3pro.cfg uid 0"
+        echo "set_inode_field etc/init/init.pad3pro.cfg gid 0"
+    fi
+    # Stage freshly built SM8850 display composer/buffer VDI libs (nonblock atomic commit + FB cache)
+    if [ -f "${OHOS_VENDOR_OUT}/lib64/libdisplay_composer_vendor.z.so" ]; then
+        echo "rm lib64/libdisplay_composer_vendor.z.so"
+        echo "write ${OHOS_VENDOR_OUT}/lib64/libdisplay_composer_vendor.z.so lib64/libdisplay_composer_vendor.z.so"
+        echo "set_inode_field lib64/libdisplay_composer_vendor.z.so mode 0100644"
+        echo "set_inode_field lib64/libdisplay_composer_vendor.z.so uid 0"
+        echo "set_inode_field lib64/libdisplay_composer_vendor.z.so gid 0"
+    fi
+    if [ -f "${OHOS_VENDOR_OUT}/lib64/passthrough/libdisplay_buffer_vdi_impl.z.so" ]; then
+        echo "rm lib64/passthrough/libdisplay_buffer_vdi_impl.z.so"
+        echo "write ${OHOS_VENDOR_OUT}/lib64/passthrough/libdisplay_buffer_vdi_impl.z.so lib64/passthrough/libdisplay_buffer_vdi_impl.z.so"
+        echo "set_inode_field lib64/passthrough/libdisplay_buffer_vdi_impl.z.so mode 0100644"
+        echo "set_inode_field lib64/passthrough/libdisplay_buffer_vdi_impl.z.so uid 0"
+        echo "set_inode_field lib64/passthrough/libdisplay_buffer_vdi_impl.z.so gid 0"
     fi
     # Out-of-tree prerequisite kernel modules (rfkill + libarc4) for WCN786x Wi-Fi & BT
     if [ -f "$RFKILL_KO" ]; then
@@ -362,6 +385,28 @@ for pair in "system:${RAW_SYS}" "sys_prod:${RAW_SP}" "chip_prod:${RAW_CP}"; do
         esac
     fi
 done
+
+# Ensure sys_prod has the latest product_pad3pro.para (including persist.sys.graphic.GpuApitype=1)
+if [ "$RAW_SP" = "${OHOS_IMG_DIR}/sys_prod.img" ]; then
+    cp -f "$RAW_SP" "${OUT_DIR}/sys_prod_raw.img"
+    RAW_SP="${OUT_DIR}/sys_prod_raw.img"
+fi
+PRODUCT_PARA_SP="${PORT_WORK}/vendor_oneplus/pad3pro/etc/param/product_pad3pro.para"
+if [ -f "$PRODUCT_PARA_SP" ]; then
+    debugfs -w -R "mkdir etc/param" "$RAW_SP" >/dev/null 2>&1 || true
+    debugfs -w -R "rm etc/param/product_pad3pro.para" "$RAW_SP" >/dev/null 2>&1 || true
+    debugfs -w -R "write ${PRODUCT_PARA_SP} etc/param/product_pad3pro.para" "$RAW_SP" >/dev/null 2>&1
+    debugfs -w -R "set_inode_field etc/param/product_pad3pro.para mode 0100644" "$RAW_SP" >/dev/null 2>&1
+    debugfs -w -R "set_inode_field etc/param/product_pad3pro.para uid 0" "$RAW_SP" >/dev/null 2>&1
+    debugfs -w -R "set_inode_field etc/param/product_pad3pro.para gid 0" "$RAW_SP" >/dev/null 2>&1
+    e2fsck -fy "$RAW_SP" >/dev/null 2>&1 || true
+fi
+if debugfs -R "cat etc/param/product_pad3pro.para" "$RAW_SP" 2>/dev/null | grep -q "persist.sys.graphic.GpuApitype=1"; then
+    echo "  [OK] sys_prod/etc/param/product_pad3pro.para (GpuApitype=1 verified)"
+else
+    echo "  [MISSING!!] sys_prod/etc/param/product_pad3pro.para missing GpuApitype=1" >&2
+    exit 1
+fi
 
 # Disable HMDFS in staged system_raw.img so GKI 6.12 uses standard LocalMount (user 100 Verified: true)
 if [ "$RAW_SYS" = "${OHOS_IMG_DIR}/system.img" ]; then
