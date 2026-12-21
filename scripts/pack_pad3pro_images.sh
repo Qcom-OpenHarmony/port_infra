@@ -122,6 +122,19 @@ fi
         echo "set_inode_field etc/bootanimation/bootanimation_custom_config.json uid 0"
         echo "set_inode_field etc/bootanimation/bootanimation_custom_config.json gid 0"
     fi
+    # Minimal file_contexts stub when build_selinux=false so libselinux selabel_open()
+    # does not hit upstream OHOS_FC_INIT double-free in selabel_close() during foundation startup
+    FC_STUB="${PORT_WORK}/vendor_oneplus/pad3pro/etc/selinux/targeted/contexts/file_contexts"
+    if [ -f "$FC_STUB" ]; then
+        echo "mkdir etc/selinux"
+        echo "mkdir etc/selinux/targeted"
+        echo "mkdir etc/selinux/targeted/contexts"
+        echo "rm etc/selinux/targeted/contexts/file_contexts"
+        echo "write ${FC_STUB} etc/selinux/targeted/contexts/file_contexts"
+        echo "set_inode_field etc/selinux/targeted/contexts/file_contexts mode 0100644"
+        echo "set_inode_field etc/selinux/targeted/contexts/file_contexts uid 0"
+        echo "set_inode_field etc/selinux/targeted/contexts/file_contexts gid 0"
+    fi
     SENSORS_CFG_DIR="${PORT_WORK}/vendor_oneplus/pad3pro/etc/sensors"
     if [ -d "$SENSORS_CFG_DIR" ]; then
         echo "mkdir etc/sensors"
@@ -297,6 +310,7 @@ for vp in \
     bin/pad3pro_bt_prewarm \
     etc/audio/audio_policy_config.xml \
     etc/param/product_pad3pro.para \
+    etc/selinux/targeted/contexts/file_contexts \
     firmware/wlan/qca_cld/peach_v2/wlan_mac.bin; do
     if debugfs -R "stat ${vp}" "$VENDOR_STAGED" 2>&1 | grep -q "Inode:"; then
         sz=$(debugfs -R "stat ${vp}" "$VENDOR_STAGED" 2>/dev/null | awk '/Size:/{for(i=1;i<=NF;i++) if($i=="Size:") {print $(i+1); exit}}')
