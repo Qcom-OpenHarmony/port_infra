@@ -433,6 +433,20 @@ if [ -f "$DISP_CFG" ]; then
     debugfs -w -R "set_inode_field system/etc/window/resources/display_manager_config.xml uid 0" "$RAW_SYS" >/dev/null 2>&1
     debugfs -w -R "set_inode_field system/etc/window/resources/display_manager_config.xml gid 0" "$RAW_SYS" >/dev/null 2>&1
 fi
+# Replace unreachable default DNS (114.114.114.114 / 8.8.8.8) in system/etc/resolv.conf
+# used by libcurl/c-ares (@ohos.net.http) with reachable AliDNS + DNSPod servers.
+RESOLV_TMP="${OUT_DIR}/resolv.conf"
+cat > "$RESOLV_TMP" <<'EOF'
+nameserver 223.5.5.5
+nameserver 223.6.6.6
+nameserver 119.29.29.29
+EOF
+debugfs -w -R "rm system/etc/resolv.conf" "$RAW_SYS" >/dev/null 2>&1 || true
+debugfs -w -R "write ${RESOLV_TMP} system/etc/resolv.conf" "$RAW_SYS" >/dev/null 2>&1
+debugfs -w -R "set_inode_field system/etc/resolv.conf mode 0100644" "$RAW_SYS" >/dev/null 2>&1
+debugfs -w -R "set_inode_field system/etc/resolv.conf uid 0" "$RAW_SYS" >/dev/null 2>&1
+debugfs -w -R "set_inode_field system/etc/resolv.conf gid 0" "$RAW_SYS" >/dev/null 2>&1
+rm -f "$RESOLV_TMP"
 # Prevent teecd from crash-looping on SM8850 (no Huawei/TrustZone /dev/tc_ns_client)
 debugfs -w -R "rm system/etc/init/teecd.cfg" "$RAW_SYS" >/dev/null 2>&1 || true
 # Upstream base/startup/init/services/etc/BUILD.gn sets install_enable=false on passwd & group
