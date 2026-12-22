@@ -333,6 +333,7 @@ for vp in \
     bin/pad3pro_modload \
     bin/pad3pro_pd_mapper \
     bin/pad3pro_bt_prewarm \
+    bin/pad3pro_chg_type \
     etc/init.pad3pro.cfg \
     etc/audio/audio_policy_config.xml \
     etc/param/product_pad3pro.para \
