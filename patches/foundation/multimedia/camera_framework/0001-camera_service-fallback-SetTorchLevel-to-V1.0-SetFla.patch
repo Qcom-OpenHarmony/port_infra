@@ -1,0 +1,45 @@
+From d9a02e9c946b38a1baa0f197407da2cf354d4356 Mon Sep 17 00:00:00 2001
+From: OHOS Port <port@local>
+Date: Wed, 23 Dec 2026 23:35:43 +0800
+Subject: [PATCH] camera_service: fallback SetTorchLevel to V1.0 SetFlashlight
+ when V1.2 host is absent
+
+Change-Id: I21dad867a8e2ffbfd95c0ea5f19c86e8cdfda1a9
+---
+ .../src/hcamera_host_manager.cpp              | 20 +++++++++++++++++--
+ 1 file changed, 18 insertions(+), 2 deletions(-)
+
+diff --git a/services/camera_service/src/hcamera_host_manager.cpp b/services/camera_service/src/hcamera_host_manager.cpp
+index 56f4db382..217ff58d9 100644
+--- a/services/camera_service/src/hcamera_host_manager.cpp
++++ b/services/camera_service/src/hcamera_host_manager.cpp
+@@ -458,8 +458,24 @@ int32_t HCameraHostManager::CameraHostInfo::SetFlashlight(const std::string& cam
+ int32_t HCameraHostManager::CameraHostInfo::SetTorchLevel(float level)
+ {
+     std::lock_guard<std::mutex> lock(mutex_);
+-    CHECK_RETURN_RET_ELOG(cameraHostProxyV1_2_ == nullptr, CAMERA_UNKNOWN_ERROR,
+-        "CameraHostInfo::SetTorchLevel cameraHostProxyV1_2_ is null");
++    if (cameraHostProxyV1_2_ == nullptr) {
++        CHECK_RETURN_RET_ELOG(cameraHostProxy_ == nullptr, CAMERA_UNKNOWN_ERROR,
++            "CameraHostInfo::SetTorchLevel cameraHostProxy_ is null");
++        bool isEnable = (level > 0.0f);
++        for (const auto& cameraId : cameraIds_) {
++            CamRetCode rc = (CamRetCode)(cameraHostProxy_->SetFlashlight(cameraId, isEnable));
++            if (rc == HDI::Camera::V1_0::NO_ERROR) {
++                auto statusCallback = statusCallback_.lock();
++                if (statusCallback != nullptr) {
++                    statusCallback->OnTorchStatus(
++                        isEnable ? TorchStatus::TORCH_STATUS_ON : TorchStatus::TORCH_STATUS_OFF);
++                }
++                return CAMERA_OK;
++            }
++        }
++        MEDIA_ERR_LOG("CameraHostInfo::SetTorchLevel V1.0 SetFlashlight fallback failed for level=%{public}f", level);
++        return CAMERA_UNKNOWN_ERROR;
++    }
+     HDI::Camera::V1_2::CamRetCode rc = (HDI::Camera::V1_2::CamRetCode)(cameraHostProxyV1_2_->SetFlashlight_V1_2(level));
+     if (rc != HDI::Camera::V1_2::NO_ERROR) {
+         MEDIA_ERR_LOG("CameraHostInfo::SetTorchLevel failed with error Code:%{public}d", rc);
+-- 
+2.34.1
+
