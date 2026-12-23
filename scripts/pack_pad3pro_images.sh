@@ -122,19 +122,7 @@ fi
         echo "set_inode_field etc/bootanimation/bootanimation_custom_config.json uid 0"
         echo "set_inode_field etc/bootanimation/bootanimation_custom_config.json gid 0"
     fi
-    # Minimal file_contexts stub when build_selinux=false so libselinux selabel_open()
-    # does not hit upstream OHOS_FC_INIT double-free in selabel_close() during foundation startup
-    FC_STUB="${PORT_WORK}/vendor_oneplus/pad3pro/etc/selinux/targeted/contexts/file_contexts"
-    if [ -f "$FC_STUB" ]; then
-        echo "mkdir etc/selinux"
-        echo "mkdir etc/selinux/targeted"
-        echo "mkdir etc/selinux/targeted/contexts"
-        echo "rm etc/selinux/targeted/contexts/file_contexts"
-        echo "write ${FC_STUB} etc/selinux/targeted/contexts/file_contexts"
-        echo "set_inode_field etc/selinux/targeted/contexts/file_contexts mode 0100644"
-        echo "set_inode_field etc/selinux/targeted/contexts/file_contexts uid 0"
-        echo "set_inode_field etc/selinux/targeted/contexts/file_contexts gid 0"
-    fi
+    # Note: build_selinux=true now generates real vendor/etc/selinux/targeted/contexts/file_contexts
     SENSORS_CFG_DIR="${PORT_WORK}/vendor_oneplus/pad3pro/etc/sensors"
     if [ -d "$SENSORS_CFG_DIR" ]; then
         echo "mkdir etc/sensors"
@@ -352,7 +340,7 @@ echo "=== [3/5] Building boot.img (v4, OHOS 6.12 kernel + OHOS cmdline) ==="
 python3 "$MKBOOTIMG" \
     --header_version 4 \
     --kernel "$KERNEL_IMG" \
-    --cmdline "ohos.boot.hardware=pad3pro default_boot_device=soc/1d84000.ufshc hardware=pad3pro ohos.boot.sn=4C74D434 firmware_class.path=/vendor/firmware selinux=0" \
+    --cmdline "ohos.boot.hardware=pad3pro default_boot_device=soc/1d84000.ufshc hardware=pad3pro ohos.boot.sn=4C74D434 firmware_class.path=/vendor/firmware enforcing=0" \
     --output "${OUT_DIR}/boot.img"
 
 echo "=== [4/5] Building init_boot.img (v4, LZ4-legacy OHOS ramdisk with mountpoints) ==="
