@@ -325,7 +325,6 @@ for vp in \
     etc/init.pad3pro.cfg \
     etc/audio/audio_policy_config.xml \
     etc/param/product_pad3pro.para \
-    etc/selinux/targeted/contexts/file_contexts \
     firmware/wlan/qca_cld/peach_v2/wlan_mac.bin; do
     if debugfs -R "stat ${vp}" "$VENDOR_STAGED" 2>&1 | grep -q "Inode:"; then
         sz=$(debugfs -R "stat ${vp}" "$VENDOR_STAGED" 2>/dev/null | awk '/Size:/{for(i=1;i<=NF;i++) if($i=="Size:") {print $(i+1); exit}}')
@@ -436,6 +435,21 @@ debugfs -w -R "set_inode_field system/etc/resolv.conf mode 0100644" "$RAW_SYS" >
 debugfs -w -R "set_inode_field system/etc/resolv.conf uid 0" "$RAW_SYS" >/dev/null 2>&1
 debugfs -w -R "set_inode_field system/etc/resolv.conf gid 0" "$RAW_SYS" >/dev/null 2>&1
 rm -f "$RESOLV_TMP"
+# Force SELINUX=permissive in system/etc/selinux/config for bring-up
+SELINUX_CFG_TMP="${OUT_DIR}/selinux_config"
+if debugfs -R "stat system/etc/selinux/config" "$RAW_SYS" 2>&1 | grep -q "Inode:"; then
+    debugfs -R "dump system/etc/selinux/config ${SELINUX_CFG_TMP}" "$RAW_SYS" >/dev/null 2>&1 || true
+    if [ -f "$SELINUX_CFG_TMP" ]; then
+        sed -i 's/^SELINUX=.*/SELINUX=permissive/' "$SELINUX_CFG_TMP"
+        debugfs -w -R "rm system/etc/selinux/config" "$RAW_SYS" >/dev/null 2>&1 || true
+        debugfs -w -R "write ${SELINUX_CFG_TMP} system/etc/selinux/config" "$RAW_SYS" >/dev/null 2>&1 || true
+        debugfs -w -R "set_inode_field system/etc/selinux/config mode 0100644" "$RAW_SYS" >/dev/null 2>&1 || true
+        debugfs -w -R "set_inode_field system/etc/selinux/config uid 0" "$RAW_SYS" >/dev/null 2>&1 || true
+        debugfs -w -R "set_inode_field system/etc/selinux/config gid 0" "$RAW_SYS" >/dev/null 2>&1 || true
+        echo "  [OK] system/etc/selinux/config set to SELINUX=permissive"
+        rm -f "$SELINUX_CFG_TMP"
+    fi
+fi
 # Prevent teecd from crash-looping on SM8850 (no Huawei/TrustZone /dev/tc_ns_client)
 debugfs -w -R "rm system/etc/init/teecd.cfg" "$RAW_SYS" >/dev/null 2>&1 || true
 # Upstream base/startup/init/services/etc/BUILD.gn sets install_enable=false on passwd & group
