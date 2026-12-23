@@ -1,0 +1,53 @@
+{
+  "compile_standard_whitelist": {
+    "deps_added_external_part_module": [
+      "//base/startup/init/services/init/standard:init",
+      "//base/startup/init/services/init/standard:init_early"
+    ]
+  },
+  "chipsetsdk_info": [
+    {
+      "name": "libbt_vendor",
+      "so_file_name": "libbt_vendor.z.so",
+      "path": "//device/soc/qualcomm/sm8850/bluetooth:libbt_vendor",
+      "headers": []
+    }
+  ],
+  "chipsetsdk_dep_whitelist": [
+    {
+      "so_file_name": "libcodec_component_manager_service_4.0.z.so",
+      "so_file_path": "vendor/lib/passthrough/libcodec_component_manager_service_4.0.z.so",
+      "dep_file_name": "libOMX_Core.z.so",
+      "dep_file_path": "",
+      "description": "system only module libcodec_component_manager_service_4.0.z.so depends on libOMX_Core.z.so which is unknown so type"
+    },
+    {
+      "so_file_name": "libEGL.so",
+      "so_file_path": "system/lib64/platformsdk/libEGL.so",
+      "dep_file_name": "libEGL_impl.so",
+      "dep_file_path": "",
+      "description": "system only module libEGL.so depends on libEGL_impl.so which is unknown so type"
+    },
+    {
+      "so_file_name": "libEGL.so",
+      "so_file_path": "system/lib64/platformsdk/libEGL.so",
+      "dep_file_name": "libGLESv3_impl.so",
+      "dep_file_path": "",
+      "description": "system only module libEGL.so depends on libGLESv3_impl.so which is unknown so type"
+    },
+    {
+      "so_file_name": "libEGL.so",
+      "so_file_path": "system/lib64/platformsdk/libEGL.so",
+      "dep_file_name": "libGLESv2_impl.so",
+      "dep_file_path": "",
+      "description": "system only module libEGL.so depends on libGLESv2_impl.so which is unknown so type"
+    },
+    {
+      "so_file_name": "libEGL.so",
+      "so_file_path": "system/lib64/platformsdk/libEGL.so",
+      "dep_file_name": "libGLESv1_impl.so",
+      "dep_file_path": "",
+      "description": "system only module libEGL.so depends on libGLESv1_impl.so which is unknown so type"
+    }
+  ]
+}

@@ -84,25 +84,68 @@ if [ -d "$PATCH_ROOT" ]; then
         done
     done < <(find "$PATCH_ROOT" -mindepth 1 -type d -print0)
 fi
-echo "=== [3/3] Generating product-scoped compile_standard_whitelist.json in out/products_ext ==="
-python3 - "$OHOS_ROOT" << "PY"
-import json, os, sys
-ohos_root = sys.argv[1]
-src = os.path.join(ohos_root, "build/compile_standard_whitelist.json")
-dst = os.path.join(ohos_root, "out/products_ext/pad3pro/compile_standard_whitelist.json")
-if os.path.isfile(src):
-    with open(src) as f:
+echo "=== [3/3] Generating product-scoped deps_guard & compile_standard_whitelist rules in out/products_ext ==="
+python3 - "$OHOS_ROOT" "$PORT_WORK/port_infra/deps_guard/pad3pro_overrides.json" << "PY"
+import json, os, shutil, sys
+
+ohos_root, overrides_path = sys.argv[1], sys.argv[2]
+ext_root = os.path.join(ohos_root, "out/products_ext/pad3pro")
+os.makedirs(ext_root, exist_ok=True)
+
+with open(overrides_path) as f:
+    overrides = json.load(f)
+
+# 1. compile_standard_whitelist.json
+csw_src = os.path.join(ohos_root, "build/compile_standard_whitelist.json")
+csw_dst = os.path.join(ext_root, "compile_standard_whitelist.json")
+if os.path.isfile(csw_src):
+    with open(csw_src) as f:
         data = json.load(f)
-    lst = data.setdefault("deps_added_external_part_module", [])
-    for entry in (
-        "//base/startup/init/services/init/standard:init",
-        "//base/startup/init/services/init/standard:init_early",
-    ):
-        if entry not in lst:
-            lst.append(entry)
-    os.makedirs(os.path.dirname(dst), exist_ok=True)
-    with open(dst, "w") as f:
+    for key, entries in overrides.get("compile_standard_whitelist", {}).items():
+        lst = data.setdefault(key, [])
+        for entry in entries:
+            if entry not in lst:
+                lst.append(entry)
+    with open(csw_dst, "w") as f:
         json.dump(data, f, indent=2)
     print("[OK]   out/products_ext/pad3pro/compile_standard_whitelist.json ready")
+
+# 2. deps_guard rules (copy upstream base + apply minimal pad3pro overrides)
+rules_src = os.path.join(ohos_root, "developtools/integration_verification/tools/deps_guard/rules")
+if os.path.isdir(rules_src):
+    for sub in ("ChipsetSDK", "ChipsetsdkSP", "LLndk", "Passthrough"):
+        src_sub = os.path.join(rules_src, sub)
+        dst_sub = os.path.join(ext_root, sub)
+        if not os.path.isdir(src_sub):
+            continue
+        os.makedirs(dst_sub, exist_ok=True)
+        for fn in os.listdir(src_sub):
+            if fn.endswith(".json"):
+                shutil.copy2(os.path.join(src_sub, fn), os.path.join(dst_sub, fn))
+
+    cs_path = os.path.join(ext_root, "ChipsetSDK/chipsetsdk_info.json")
+    if os.path.isfile(cs_path):
+        with open(cs_path) as f:
+            cs_list = json.load(f)
+        existing = {item.get("so_file_name") for item in cs_list}
+        for item in overrides.get("chipsetsdk_info", []):
+            if item.get("so_file_name") not in existing:
+                cs_list.append(item)
+        with open(cs_path, "w") as f:
+            json.dump(cs_list, f, indent=4)
+
+    wl_src = os.path.join(rules_src, "chipsetsdk_dep_whitelist.json")
+    wl_dst = os.path.join(ext_root, "chipsetsdk_dep_whitelist.json")
+    if os.path.isfile(wl_src):
+        with open(wl_src) as f:
+            wl = json.load(f)
+        existing = {(x.get("so_file_name"), x.get("dep_file_name")) for x in wl}
+        for item in overrides.get("chipsetsdk_dep_whitelist", []):
+            key = (item.get("so_file_name"), item.get("dep_file_name"))
+            if key not in existing:
+                wl.append(item)
+        with open(wl_dst, "w") as f:
+            json.dump(wl, f, indent=4)
+    print("[OK]   out/products_ext/pad3pro deps_guard rules ready")
 PY
 echo "=== Overlay applied cleanly ==="
