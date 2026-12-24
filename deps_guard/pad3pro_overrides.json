@@ -11,6 +11,12 @@
       "so_file_name": "libbt_vendor.z.so",
       "path": "//device/soc/qualcomm/sm8850/bluetooth:libbt_vendor",
       "headers": []
+    },
+    {
+      "name": "libOMX_Core",
+      "so_file_name": "libOMX_Core.z.so",
+      "path": "//device/soc/qualcomm/sm8850/codec:libOMX_Core",
+      "headers": []
     }
   ],
   "chipsetsdk_dep_whitelist": [
