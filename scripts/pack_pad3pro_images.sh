@@ -392,6 +392,18 @@ if [ -f "$PRODUCT_PARA_SP" ]; then
     debugfs -w -R "set_inode_field etc/param/product_pad3pro.para gid 0" "$RAW_SP" >/dev/null 2>&1
     e2fsck -fy "$RAW_SP" >/dev/null 2>&1 || true
 fi
+HGM_XML_SP="${PORT_WORK}/vendor_oneplus/pad3pro/etc/graphic/hgm_policy_config.xml"
+if [ -f "$HGM_XML_SP" ]; then
+    debugfs -w -R "mkdir etc/graphic" "$RAW_SP" >/dev/null 2>&1 || true
+    debugfs -w -R "set_inode_field etc/graphic mode 040755" "$RAW_SP" >/dev/null 2>&1 || true
+    debugfs -w -R "rm etc/graphic/hgm_policy_config.xml" "$RAW_SP" >/dev/null 2>&1 || true
+    debugfs -w -R "write ${HGM_XML_SP} etc/graphic/hgm_policy_config.xml" "$RAW_SP" >/dev/null 2>&1
+    debugfs -w -R "set_inode_field etc/graphic/hgm_policy_config.xml mode 0100644" "$RAW_SP" >/dev/null 2>&1
+    debugfs -w -R "set_inode_field etc/graphic/hgm_policy_config.xml uid 0" "$RAW_SP" >/dev/null 2>&1
+    debugfs -w -R "set_inode_field etc/graphic/hgm_policy_config.xml gid 0" "$RAW_SP" >/dev/null 2>&1
+    e2fsck -fy "$RAW_SP" >/dev/null 2>&1 || true
+    echo "  [OK] sys_prod/etc/graphic/hgm_policy_config.xml staged"
+fi
 if debugfs -R "cat etc/param/product_pad3pro.para" "$RAW_SP" 2>/dev/null | grep -q "persist.sys.graphic.GpuApitype=1"; then
     echo "  [OK] sys_prod/etc/param/product_pad3pro.para (GpuApitype=1 verified)"
 else
