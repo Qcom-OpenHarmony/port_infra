@@ -1,0 +1,36 @@
+[port/sm8850-overlay 667544e1] sensor: fix ReadFromParcel float field order to match Marshalling
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+From 667544e1501daa51177e19020abd922792adecbd Mon Sep 17 00:00:00 2001
+From: pad3pro-port <port@local>
+Date: Thu, 24 Dec 2026 12:04:32 +0800
+Subject: [PATCH] sensor: fix ReadFromParcel float field order to match
+ Marshalling
+
+Sensor::Marshalling writes maxRange_, resolution_, power_, whereas
+Sensor::ReadFromParcel read power_, maxRange_, resolution_. This rotated
+the three metadata fields across IPC (e.g., power received maxRange,
+maxRange received accuracy/resolution, resolution received power).
+
+Change-Id: Ide7d19a06ca96ad1c3c7a17ca394b94a33dde77e
+---
+ utils/common/src/sensor.cpp | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/utils/common/src/sensor.cpp b/utils/common/src/sensor.cpp
+index 9d426ca2..7d4faf38 100644
+--- a/utils/common/src/sensor.cpp
++++ b/utils/common/src/sensor.cpp
+@@ -291,9 +291,9 @@ bool Sensor::ReadFromParcel(Parcel &parcel)
+         (!parcel.ReadString(vendorName_)) ||
+         (!parcel.ReadString(firmwareVersion_)) ||
+         (!parcel.ReadString(hardwareVersion_)) ||
+-        (!parcel.ReadFloat(power_)) ||
+         (!parcel.ReadFloat(maxRange_)) ||
+         (!parcel.ReadFloat(resolution_)) ||
++        (!parcel.ReadFloat(power_)) ||
+         (!parcel.ReadUint32(flags_)) ||
+         (!parcel.ReadInt32(fifoMaxEventCount_)) ||
+         (!parcel.ReadInt64(minSamplePeriodNs_)) ||
+-- 
+2.34.1
+
