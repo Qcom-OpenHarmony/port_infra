@@ -80,7 +80,7 @@ if [ -d "$PATCH_ROOT" ]; then
 
         for p in "${patches[@]}"; do
             echo "    Applying $(basename "$p")"
-            git -C "$target_repo" am --3way "$p"
+            git -C "$target_repo" am --3way --keep-cr "$p"
         done
     done < <(find "$PATCH_ROOT" -mindepth 1 -type d -print0)
 fi
