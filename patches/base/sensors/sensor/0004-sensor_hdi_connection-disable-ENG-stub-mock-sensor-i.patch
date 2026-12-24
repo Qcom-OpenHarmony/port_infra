@@ -1,0 +1,32 @@
+From 68373540b5fc3b7ed0f487c9fe4be443137c0099 Mon Sep 17 00:00:00 2001
+From: pad3pro-port <port@local>
+Date: Thu, 24 Dec 2026 12:19:12 +0800
+Subject: [PATCH 4/4] sensor_hdi_connection: disable ENG stub mock sensor
+ injection
+
+Change-Id: If0f2727560c0c43a9d2a1c29b82d67729875ef76
+---
+ .../hdi_connection/interface/src/sensor_hdi_connection.cpp | 7 +------
+ 1 file changed, 1 insertion(+), 6 deletions(-)
+
+diff --git a/services/hdi_connection/interface/src/sensor_hdi_connection.cpp b/services/hdi_connection/interface/src/sensor_hdi_connection.cpp
+index a7951ab3..fd91acaa 100644
+--- a/services/hdi_connection/interface/src/sensor_hdi_connection.cpp
++++ b/services/hdi_connection/interface/src/sensor_hdi_connection.cpp
+@@ -41,12 +41,7 @@ constexpr float RESOLUTION = 0.000001;
+ constexpr float MIN_SAMPLE_PERIOD_NS = 100000000;
+ constexpr float MAX_SAMPLE_PERIOD_NS = 1000000000;
+ const std::string VERSION_NAME = "1.0.1";
+-std::unordered_set<int32_t> g_supportMockSensors = {
+-    SENSOR_TYPE_ID_COLOR,
+-    SENSOR_TYPE_ID_SAR,
+-    SENSOR_TYPE_ID_HEADPOSTURE,
+-    SENSOR_TYPE_ID_PROXIMITY1
+-};
++std::unordered_set<int32_t> g_supportMockSensors = {};
+ constexpr int32_t IS_LOCAL_DEVICE = 1;
+ constexpr int32_t DEFAULT_SENSORID = 0;
+ constexpr int32_t DEFAULT_LOCATION = 1;
+-- 
+2.34.1
+

@@ -1,0 +1,37 @@
+From 5b77e2ba31f0cd180de13d4ccb3199862de4d135 Mon Sep 17 00:00:00 2001
+From: pad3pro-port <port@local>
+Date: Thu, 24 Dec 2026 12:19:12 +0800
+Subject: [PATCH 2/4] sensor_napi: export isLocalSensor boolean and RV variants
+ in NAPI
+
+Change-Id: I0ab2c583ca16a8210b51e18b8227d76a82275ab4
+---
+ frameworks/js/napi/src/sensor_napi_utils.cpp | 5 +++++
+ 1 file changed, 5 insertions(+)
+
+diff --git a/frameworks/js/napi/src/sensor_napi_utils.cpp b/frameworks/js/napi/src/sensor_napi_utils.cpp
+index 4a0a6085..9a38bfd8 100644
+--- a/frameworks/js/napi/src/sensor_napi_utils.cpp
++++ b/frameworks/js/napi/src/sensor_napi_utils.cpp
+@@ -178,6 +178,8 @@ std::map<int32_t, vector<string>> g_sensorAttributeList = {
+     { SENSOR_TYPE_ID_GRAVITY, { "x", "y", "z" } },
+     { SENSOR_TYPE_ID_LINEAR_ACCELERATION, { "x", "y", "z" } },
+     { SENSOR_TYPE_ID_ROTATION_VECTOR, { "x", "y", "z", "w" } },
++    { SENSOR_TYPE_ID_GAME_ROTATION_VECTOR, { "x", "y", "z", "w" } },
++    { SENSOR_TYPE_ID_GEOMAGNETIC_ROTATION_VECTOR, { "x", "y", "z", "w" } },
+     { SENSOR_TYPE_ID_AMBIENT_TEMPERATURE, { "temperature" } },
+     { SENSOR_TYPE_ID_MAGNETIC_FIELD_UNCALIBRATED, { "x", "y", "z", "biasX", "biasY", "biasZ" } },
+     { SENSOR_TYPE_ID_GYROSCOPE_UNCALIBRATED, { "x", "y", "z", "biasX", "biasY", "biasZ" } },
+@@ -275,6 +277,9 @@ bool ConvertToSensorInfo(const napi_env &env, const SensorInfo &sensorInfo, napi
+     CHKNRF(env, napi_create_double(env, sensorInfo.location, &value), "napi_create_double");
+     CHKNRF(env, napi_set_named_property(env, result, "location", value), "napi_set_named_property");
+     value = nullptr;
++    CHKNRF(env, napi_get_boolean(env, sensorInfo.location == 1, &value), "napi_get_boolean");
++    CHKNRF(env, napi_set_named_property(env, result, "isLocalSensor", value), "napi_set_named_property");
++    value = nullptr;
+     CHKNRF(env, napi_create_double(env, sensorInfo.maxRange, &value), "napi_create_double");
+     CHKNRF(env, napi_set_named_property(env, result, "maxRange", value), "napi_set_named_property");
+     value = nullptr;
+-- 
+2.34.1
+

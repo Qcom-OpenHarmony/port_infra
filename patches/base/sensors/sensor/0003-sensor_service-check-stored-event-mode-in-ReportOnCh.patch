@@ -1,0 +1,40 @@
+From 247c417bafa65030167bea65804318a04ab1d784 Mon Sep 17 00:00:00 2001
+From: pad3pro-port <port@local>
+Date: Thu, 24 Dec 2026 12:19:12 +0800
+Subject: [PATCH 3/4] sensor_service: check stored event mode in
+ ReportOnChangeData
+
+Change-Id: If2b387bf4821e75e1e3783da9243b798c0dfcfdb
+---
+ services/src/sensor_service.cpp | 9 +++++----
+ 1 file changed, 5 insertions(+), 4 deletions(-)
+
+diff --git a/services/src/sensor_service.cpp b/services/src/sensor_service.cpp
+index a5a5bf64..3948b25c 100644
+--- a/services/src/sensor_service.cpp
++++ b/services/src/sensor_service.cpp
+@@ -504,16 +504,17 @@ void SensorService::ReportOnChangeData(const SensorDescription &sensorDesc)
+         return;
+     }
+     // LCOV_EXCL_START
+-    if ((SENSOR_ON_CHANGE & it->second.GetFlags()) != SENSOR_ON_CHANGE) {
+-        SEN_HILOGD("The data has not changed , no need to report");
+-        return;
+-    }
+     SensorData sensorData;
+     auto ret = clientInfo_.GetStoreEvent(sensorDesc, sensorData);
+     if (ret != ERR_OK) {
+         SEN_HILOGE("There is no data to be reported");
+         return;
+     }
++    if ((SENSOR_ON_CHANGE & it->second.GetFlags()) != SENSOR_ON_CHANGE &&
++        (SENSOR_ON_CHANGE & sensorData.mode) != SENSOR_ON_CHANGE) {
++        SEN_HILOGD("The data has not changed , no need to report");
++        return;
++    }
+     sptr<SensorBasicDataChannel> channel = clientInfo_.GetSensorChannelByPid(GetCallingPid());
+     CHKPV(channel);
+     auto sendRet = channel->SendData(&sensorData, sizeof(sensorData));
+-- 
+2.34.1
+
