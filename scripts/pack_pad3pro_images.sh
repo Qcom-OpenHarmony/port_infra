@@ -424,6 +424,25 @@ if debugfs -R "dump system/etc/param/distributed_file.para ${DF_PARA_TMP}" "$RAW
     debugfs -w -R "set_inode_field system/etc/param/distributed_file.para mode 0100644" "$RAW_SYS" >/dev/null 2>&1 || true
     rm -f "$DF_PARA_TMP"
 fi
+# Ensure system/etc/param/ohos.para reports tablet deviceType/characteristics so SceneBoard uses tablet layout
+# even if build.sh was invoked without --device-type tablet
+OHOS_PARA_TMP="${OUT_DIR}/ohos.para"
+if debugfs -R "dump system/etc/param/ohos.para ${OHOS_PARA_TMP}" "$RAW_SYS" >/dev/null 2>&1 && [ -f "$OHOS_PARA_TMP" ]; then
+    sed -i 's/^const\.product\.devicetype=.*/const.product.devicetype=tablet/' "$OHOS_PARA_TMP"
+    sed -i 's/^const\.build\.characteristics=.*/const.build.characteristics=tablet/' "$OHOS_PARA_TMP"
+    debugfs -w -R "rm system/etc/param/ohos.para" "$RAW_SYS" >/dev/null 2>&1 || true
+    debugfs -w -R "write ${OHOS_PARA_TMP} system/etc/param/ohos.para" "$RAW_SYS" >/dev/null 2>&1 || true
+    debugfs -w -R "set_inode_field system/etc/param/ohos.para mode 0100644" "$RAW_SYS" >/dev/null 2>&1 || true
+    debugfs -w -R "set_inode_field system/etc/param/ohos.para uid 0" "$RAW_SYS" >/dev/null 2>&1 || true
+    debugfs -w -R "set_inode_field system/etc/param/ohos.para gid 0" "$RAW_SYS" >/dev/null 2>&1 || true
+    rm -f "$OHOS_PARA_TMP"
+    if debugfs -R "cat system/etc/param/ohos.para" "$RAW_SYS" 2>/dev/null | grep -q "^const.product.devicetype=tablet$"; then
+        echo "  [OK] system/etc/param/ohos.para set to tablet (devicetype + characteristics)"
+    else
+        echo "  [MISSING!!] system/etc/param/ohos.para failed to set devicetype=tablet" >&2
+        exit 1
+    fi
+fi
 # Stage latest display_manager_config.xml into system.img
 DISP_CFG="${PORT_WORK}/vendor_oneplus/pad3pro/window_config/display_manager_config.xml"
 if [ -f "$DISP_CFG" ]; then
