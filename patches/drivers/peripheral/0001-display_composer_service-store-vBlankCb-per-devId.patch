@@ -1,0 +1,61 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: OnePlus Pad 3 Pro OHOS Port <port@pad3pro.local>
+Date: Thu, 24 Dec 2026 22:45:00 +0800
+Subject: [PATCH] display_composer_service: store IVBlankCallback per devId
+
+DisplayComposerService previously kept only a single sptr<IVBlankCallback>
+vBlankCb_ for all displays. When a second display (e.g. external DisplayPort)
+registered its VBlank callback, overwriting vBlankCb_ dropped the last strong
+reference to display 0's callback while display 0's VSync worker still held
+its raw pointer, causing a use-after-free SIGSEGV in OnVBlank().
+
+Store VBlank callbacks in an unordered_map keyed by devId protected by a mutex,
+inserting before passing the raw pointer to the VDI adapter.
+---
+diff --git a/display/composer/hdi_service/include/display_composer_service.h b/display/composer/hdi_service/include/display_composer_service.h
+--- a/display/composer/hdi_service/include/display_composer_service.h
++++ b/display/composer/hdi_service/include/display_composer_service.h
+@@ -143,7 +143,8 @@
+     std::shared_ptr<DeviceCacheManager> cacheMgr_;
+     std::unordered_map<uint32_t, bool> vsyncEnableStatus_;
+     sptr<IHotPlugCallback> hotPlugCb_;
+-    sptr<IVBlankCallback> vBlankCb_;
++    std::mutex vBlankCbMutex_;
++    std::unordered_map<uint32_t, sptr<IVBlankCallback>> vBlankCbs_;
+     sptr<IModeCallback> modeCb_;
+     sptr<ISeamlessChangeCallback> seamlessChangeCb_;
+     sptr<IRefreshCallback> refreshCb_;
+diff --git a/display/composer/hdi_service/src/display_composer_service.cpp b/display/composer/hdi_service/src/display_composer_service.cpp
+--- a/display/composer/hdi_service/src/display_composer_service.cpp
++++ b/display/composer/hdi_service/src/display_composer_service.cpp
+@@ -54,7 +54,6 @@
+     vdiAdapter_(new(std::nothrow) DisplayComposerVdiAdapter),
+     cacheMgr_(nullptr),
+     hotPlugCb_(nullptr),
+-    vBlankCb_(nullptr),
+     modeCb_(nullptr),
+     seamlessChangeCb_(nullptr),
+     refreshCb_(nullptr),
+@@ -640,10 +639,17 @@
+     DISPLAY_TRACE;
+ 
+     CHECK_NULLPOINTER_RETURN_VALUE(vdiAdapter_, HDF_FAILURE);
++    {
++        std::lock_guard<std::mutex> lock(vBlankCbMutex_);
++        vBlankCbs_[devId] = cb;
++    }
+     int32_t ret = vdiAdapter_->RegDisplayVBlankCallback(devId, OnVBlank, cb.GetRefPtr());
+-    DISPLAY_CHK_RETURN(ret != HDF_SUCCESS, HDF_FAILURE,
+-        DISPLAY_LOGE("%{public}s fail devId:%{public}u", __func__, devId));
+-    vBlankCb_ = cb;
++    if (ret != HDF_SUCCESS) {
++        std::lock_guard<std::mutex> lock(vBlankCbMutex_);
++        vBlankCbs_.erase(devId);
++        DISPLAY_LOGE("%{public}s fail devId:%{public}u", __func__, devId);
++        return HDF_FAILURE;
++    }
+     return ret;
+ }
+ 
+-- 
+2.34.1
