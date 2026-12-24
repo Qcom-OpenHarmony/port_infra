@@ -1,5 +1,3 @@
-[port/sm8850-overlay 667544e1] sensor: fix ReadFromParcel float field order to match Marshalling
- 1 file changed, 1 insertion(+), 1 deletion(-)
 From 667544e1501daa51177e19020abd922792adecbd Mon Sep 17 00:00:00 2001
 From: pad3pro-port <port@local>
 Date: Thu, 24 Dec 2026 12:04:32 +0800
